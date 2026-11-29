@@ -114,7 +114,7 @@ test('AI สรุปรายแถบรองรับแถบนี้ + �
     const r = await request(app).get('/khupskpi/api/report/by-dept-kpi').set('Authorization', `Bearer ${saToken}`).query({ year_bh: YEAR });
     const input = buildTabInput('by-dept-kpi', r.body, { year_bh: YEAR, filters: {} });
     expect(input.has_data).toBe(true);
-    expect(input.report).toBe('สรุปข้อมูลตัวชี้วัดของกลุ่มงาน');
+    expect(input.report).toBe('กลุ่มงานและสถานะการบันทึก');
     expect(input.departments.some(d => d.name === deptA.dept_name)).toBe(true);
     const text = JSON.stringify(input);
     for (const h of hs) expect(text).not.toContain(h.hoscode);

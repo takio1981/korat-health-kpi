@@ -65,11 +65,20 @@ describe('ฐานความรู้ (scripts/build-help-kb.js → data/help
         expect(of('kpi-manage').every(c => c.audience.join() === 'super_admin,admin_ssj')).toBe(true);
         // หัวข้อ 4 บันทึกผลงาน = ทุกคน รวมผู้เปิดคู่มือแบบไม่เข้าสู่ระบบ
         expect(of('dashboard')[0].audience).toEqual(expect.arrayContaining(['user_hos', 'public']));
-        // กล่องย่อยที่มีเงื่อนไขในหัวข้อที่ทุกคนเห็น (Tab "สถานะการบันทึก" = users || kpi-manager) ไม่หลุดให้ผู้ใช้ทั่วไป
-        const monitor = kb.chunks.find(c => c.anchor === 'charts' && /สถานะการบันทึก/.test(c.heading || ''));
-        expect(monitor).toBeTruthy();
-        expect(monitor.audience).not.toContain('user_hos');
-        expect(monitor.audience).toContain('admin_cup'); // ANY_ADMIN เห็นหัวข้อ users
+        // แถบ "กลุ่มงานและสถานะการบันทึก" (29 พ.ย. 2569 รวม 3 แถบ — เดิมกล่อง Tab "สถานะการบันทึก" จำกัดเฉพาะผู้ดูแล) เปิดทุกสิทธิ์
+        const merged = kb.chunks.find(c => c.anchor === 'charts' && /กลุ่มงานและสถานะการบันทึก/.test(c.heading || ''));
+        expect(merged).toBeTruthy();
+        expect(merged.audience).toEqual(expect.arrayContaining(['user_hos', 'admin_cup']));
+    });
+
+    test('กล่องย่อยที่มี *ngIf ในหัวข้อที่ทุกคนเห็น ไม่หลุดให้ผู้ใช้ทั่วไป', () => {
+        const ts = "static readonly ADMIN = ['super_admin','admin_ssj','admin_cup'];\nsections = [ { id: 'a', icon: 'x', label: 'ก', roles: 'all' }, { id: 'u', icon: 'x', label: 'ผู้ใช้', roles: HelpComponent.ADMIN } ];";
+        const html = '<section id="section-a"><h2>ก</h2><p>ทุกคน</p><div *ngIf="canSeeSection(\'u\')"><h4>เฉพาะผู้ดูแล</h4><p>ลับ</p></div></section>';
+        const out = buildHelpKb({ html, ts });
+        const box = out.chunks.find(c => c.heading === 'เฉพาะผู้ดูแล');
+        expect(box).toBeTruthy();
+        expect(box.audience).not.toContain('user_hos');
+        expect(box.audience).toContain('admin_cup');
     });
 
     test('<section> ระดับบนสุดที่ไม่มี id = ล้ม (ต้องมีจุดอ้างอิงคำตอบ)', () => {

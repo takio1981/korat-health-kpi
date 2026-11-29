@@ -95,7 +95,7 @@ async function session(browser, user, dark = false) {
             const m = t.split(/\n/).filter(l => !/ร้อยละของหน่วยงาน/.test(l)).join(' ').match(/.{0,20}หน่วยงาน.{0,20}/g);
             if (m) leftovers.push(label + ': ' + m.slice(0, 3).join(' | '));
         };
-        for (const tab of ['รายข้อตัวชี้วัด', 'รายหน่วยบริการ', 'สถานะการบันทึก', 'สรุปรายกลุ่มงาน']) {
+        for (const tab of ['รายข้อตัวชี้วัด', 'รายหน่วยบริการ', 'รายอำเภอ']) {   // แถบกลุ่มงานและสถานะการบันทึก (รวม 3 แถบ 29 พ.ย. 2569) ตรวจด้านบนแล้ว
             await page.click(`button:has-text("${tab}")`); await page.waitForTimeout(1500); await closeSwal(page);
             await scan('รายงาน/' + tab);
         }

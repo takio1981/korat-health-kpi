@@ -27,13 +27,7 @@
             <i class="fas fa-calendar-alt mr-1.5"></i> รายปีงบประมาณ
           </button>
           <button id="tab-by-dept-kpi" (click)="switchTab('by-dept-kpi')" [class]="activeTab === 'by-dept-kpi' ? 'border-cyan-500 text-cyan-700 bg-cyan-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 min-w-[200px] py-3 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
-            <i class="fas fa-layer-group mr-1.5"></i> สรุปตัวชี้วัดของกลุ่มงาน
-          </button>
-          <button *ngIf="canSeeMonitor" (click)="switchTab('recording-status')" [class]="activeTab === 'recording-status' ? 'border-fuchsia-500 text-fuchsia-600 bg-fuchsia-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 min-w-[160px] py-3 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
-            <i class="fas fa-clipboard-check mr-1.5"></i> สถานะการบันทึก
-          </button>
-          <button *ngIf="canSeeMonitor" (click)="switchTab('by-dept')" [class]="activeTab === 'by-dept' ? 'border-violet-500 text-violet-600 bg-violet-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 min-w-[180px] py-3 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
-            <i class="fas fa-building mr-1.5"></i> สรุปรายกลุ่มงาน
+            <i class="fas fa-layer-group mr-1.5"></i> กลุ่มงานและสถานะการบันทึก
           </button>
         </div>
       </div>
@@ -108,7 +102,7 @@
       </div>
 
       <!-- Summary Cards (existing 4 reports) -->
-      <div *ngIf="activeTab !== 'recording-status' && activeTab !== 'by-dept' && activeTab !== 'by-dept-kpi'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div *ngIf="activeTab !== 'by-dept-kpi'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div class="bg-gradient-to-br from-green-500 to-green-700 rounded-2xl p-5 text-white shadow-lg">
           <div class="flex items-center justify-between">
             <div>
@@ -150,80 +144,6 @@
             </div>
             <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
               <i class="fas fa-trophy text-xl"></i>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Recording-Status Sub-Tab Switcher (Monitor) -->
-      <div *ngIf="activeTab === 'recording-status'" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-4 no-print">
-        <div class="flex border-b border-gray-200 overflow-x-auto">
-          <button (click)="switchMonitorView('by-indicator')" [class]="monitorView === 'by-indicator' ? 'border-fuchsia-500 text-fuchsia-600 bg-fuchsia-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 min-w-[160px] py-2.5 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
-            <i class="fas fa-list-ol mr-1.5"></i> รายตัวชี้วัด
-          </button>
-          <button (click)="switchMonitorView('by-hospital')" [class]="monitorView === 'by-hospital' ? 'border-rose-500 text-rose-600 bg-rose-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 min-w-[160px] py-2.5 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
-            <i class="fas fa-hospital mr-1.5"></i> รายหน่วยบริการ <span class="text-[10px] text-gray-400 ml-1">(ค้างมากสุดก่อน)</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Recording-Status Summary Cards (Monitor) -->
-      <div *ngIf="activeTab === 'recording-status'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-        <div class="bg-gradient-to-br rounded-2xl p-5 text-white shadow-lg"
-             [ngClass]="monitorView === 'by-hospital' ? 'from-rose-500 to-rose-700' : 'from-fuchsia-500 to-fuchsia-700'">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-xs font-bold uppercase" [ngClass]="monitorView === 'by-hospital' ? 'text-rose-100' : 'text-fuchsia-100'">
-                {{ monitorView === 'by-hospital' ? 'หน่วยบริการทั้งหมด' : 'ตัวชี้วัดทั้งหมด' }}
-              </p>
-              <p class="text-3xl font-extrabold mt-1">{{ monitorView === 'by-hospital' ? recordingSummary.total_hospitals : recordingSummary.total_indicators }}</p>
-            </div>
-            <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
-              <i class="fas text-xl" [ngClass]="monitorView === 'by-hospital' ? 'fa-hospital' : 'fa-list-ol'"></i>
-            </div>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-xs font-bold text-emerald-100 uppercase">บันทึกครบ 100%</p>
-              <p class="text-3xl font-extrabold mt-1">{{ recordingSummary.fully_recorded }}</p>
-            </div>
-            <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
-              <i class="fas fa-check-double text-xl"></i>
-            </div>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-xs font-bold text-amber-100 uppercase">บันทึกบางส่วน</p>
-              <p class="text-3xl font-extrabold mt-1">{{ recordingSummary.partially_recorded }}</p>
-            </div>
-            <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
-              <i class="fas fa-hourglass-half text-xl"></i>
-            </div>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-rose-500 to-red-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-xs font-bold text-rose-100 uppercase">ยังไม่ได้บันทึก</p>
-              <p class="text-3xl font-extrabold mt-1">{{ recordingSummary.not_recorded }}</p>
-            </div>
-            <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
-              <i class="fas fa-triangle-exclamation text-xl"></i>
-            </div>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-indigo-500 to-purple-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-xs font-bold text-indigo-100 uppercase">%บันทึกเฉลี่ย</p>
-              <p class="text-3xl font-extrabold mt-1">{{ recordingSummary.avg_recording_pct }}%</p>
-            </div>
-            <div class="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
-              <i class="fas fa-chart-pie text-xl"></i>
             </div>
           </div>
         </div>
@@ -292,36 +212,6 @@
                 <div class="bg-green-50 rounded p-1"><p class="text-[10px] text-gray-500">ผลงาน</p><p class="font-bold">{{ item.total_actual | number:'1.0-0' }}</p></div>
                 <div class="bg-blue-50 rounded p-1"><p class="text-[10px] text-gray-500">%</p><p class="font-bold">{{ item.achievement_pct | number:'1.0-0' }}%</p></div>
               </div>
-            </ng-container>
-            <!-- recording-status: by-indicator -->
-            <ng-container *ngIf="activeTab === 'recording-status' && monitorView === 'by-indicator'">
-              <p class="font-bold text-gray-900 text-sm whitespace-normal break-words">{{ item.kpi_indicators_name }}<span *ngIf="item | criteriaText as crit" class="text-xs font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="item.result_formula"></app-formula-badge><app-indicator-badges class="block mt-0.5" [id]="item.indicator_id ?? item.id"></app-indicator-badges></p>
-              <p class="text-[10px] text-gray-400 whitespace-normal break-words">{{ item.main_indicator_name }} | {{ item.dept_name }}</p>
-              <div class="grid grid-cols-3 gap-1 mt-2 text-xs text-center">
-                <div class="bg-emerald-50 rounded p-1"><p class="text-[10px] text-gray-500">บันทึก</p><p class="font-bold text-emerald-700">{{ item.recorded_hospitals }}/{{ item.total_hospitals }}</p></div>
-                <div class="bg-rose-50 rounded p-1"><p class="text-[10px] text-gray-500">ขาด</p><p class="font-bold text-rose-600">{{ item.missing_hospitals }}</p></div>
-                <div class="rounded p-1" [class]="item.recording_pct >= 100 ? 'bg-green-100' : (item.recording_pct > 0 ? 'bg-amber-50' : 'bg-red-50')">
-                  <p class="text-[10px] text-gray-500">%</p>
-                  <p class="font-bold" [class]="item.recording_pct >= 100 ? 'text-green-700' : (item.recording_pct > 0 ? 'text-amber-700' : 'text-red-600')">{{ (item.recording_pct | number:'1.0-0') }}%</p>
-                </div>
-              </div>
-            </ng-container>
-            <!-- recording-status: by-hospital -->
-            <ng-container *ngIf="activeTab === 'recording-status' && monitorView === 'by-hospital'">
-              <p class="font-bold text-gray-900 text-sm">{{ item.hosname || item.hospcode }} <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge></p>
-              <p class="text-[10px] text-gray-400">{{ item.distname }} | {{ item.hostypename }} | {{ item.hospcode }}</p>
-              <div class="grid grid-cols-3 gap-1 mt-2 text-xs text-center">
-                <div class="bg-emerald-50 rounded p-1"><p class="text-[10px] text-gray-500">บันทึก</p><p class="font-bold text-emerald-700">{{ item.recorded_indicators }}/{{ item.total_indicators }}</p></div>
-                <div class="bg-rose-50 rounded p-1"><p class="text-[10px] text-gray-500">ค้าง</p><p class="font-bold text-rose-600">{{ item.missing_indicators }}</p></div>
-                <div class="rounded p-1" [class]="item.recording_pct >= 100 ? 'bg-green-100' : (item.recording_pct > 0 ? 'bg-amber-50' : 'bg-red-50')">
-                  <p class="text-[10px] text-gray-500">%</p>
-                  <p class="font-bold" [class]="item.recording_pct >= 100 ? 'text-green-700' : (item.recording_pct > 0 ? 'text-amber-700' : 'text-red-600')">{{ (item.recording_pct | number:'1.0-0') }}%</p>
-                </div>
-              </div>
-              <button *ngIf="item.missing_indicators > 0" (click)="openDrilldown(item)"
-                      class="w-full mt-2 px-2 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-bold transition-colors">
-                <i class="fas fa-search mr-1"></i>ดูตัวชี้วัดที่ค้าง ({{ item.missing_indicators }})
-              </button>
             </ng-container>
           </div>
           <div *ngIf="viewData.length === 0" class="text-center py-10 text-gray-400">
@@ -503,107 +393,10 @@
           </table>
         </div>
 
-        <!-- Tab: recording-status — by-indicator -->
-        <div *ngIf="activeTab === 'recording-status' && monitorView === 'by-indicator'" class="overflow-x-auto hidden md:block">
-          <table class="w-full text-sm">
-            <thead class="bg-fuchsia-50 text-fuchsia-800 sticky top-0 z-10">
-              <tr>
-                <th class="px-4 py-3 text-left font-bold">#</th>
-                <th class="px-4 py-3 text-left font-bold">หมวดหมู่หลัก</th>
-                <th class="px-4 py-3 text-left font-bold">ชื่อตัวชี้วัด</th>
-                <th class="px-4 py-3 text-left font-bold">กลุ่มงาน</th>
-                <th class="px-4 py-3 text-right font-bold">รพ. ทั้งหมด</th>
-                <th class="px-4 py-3 text-right font-bold">บันทึกแล้ว</th>
-                <th class="px-4 py-3 text-right font-bold">ยังไม่บันทึก</th>
-                <th class="px-4 py-3 text-right font-bold">% บันทึก</th>
-                <th class="px-4 py-3 text-center font-bold">สถานะ</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let item of viewData; let i = index" class="border-b border-gray-50 hover:bg-fuchsia-50/30 transition-colors">
-                <td class="px-4 py-2.5 text-gray-500">{{ i + 1 }}</td>
-                <td class="px-4 py-2.5 text-gray-700 whitespace-normal break-words">{{ item.main_indicator_name }}</td>
-                <td class="px-4 py-2.5 text-gray-800 font-medium whitespace-normal break-words"><div class="min-w-[240px]">{{ item.kpi_indicators_name }}<span *ngIf="item | criteriaText as crit" class="text-xs font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="item.result_formula"></app-formula-badge><app-indicator-badges class="block mt-0.5" [id]="item.indicator_id ?? item.id"></app-indicator-badges></div></td>
-                <td class="px-4 py-2.5 text-gray-600">{{ item.dept_name }}</td>
-                <td class="px-4 py-2.5 text-right text-gray-700">{{ item.total_hospitals }}</td>
-                <td class="px-4 py-2.5 text-right font-bold text-emerald-700">{{ item.recorded_hospitals }}</td>
-                <td class="px-4 py-2.5 text-right font-bold text-rose-600">{{ item.missing_hospitals }}</td>
-                <td class="px-4 py-2.5 text-right font-bold" [class]="item.recording_pct >= 100 ? 'text-green-600' : (item.recording_pct > 0 ? 'text-amber-600' : 'text-red-500')">
-                  {{ (item.recording_pct | number:'1.2-2') }}%
-                  <div class="w-full h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
-                    <div class="h-full rounded-full" [style.width.%]="item.recording_pct" [class]="item.recording_pct >= 100 ? 'bg-emerald-500' : (item.recording_pct > 0 ? 'bg-amber-500' : 'bg-rose-500')"></div>
-                  </div>
-                </td>
-                <td class="px-4 py-2.5 text-center">
-                  <span *ngIf="item.recording_pct >= 100" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><i class="fas fa-check mr-1"></i>ครบ</span>
-                  <span *ngIf="item.recording_pct > 0 && item.recording_pct < 100" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700"><i class="fas fa-hourglass-half mr-1"></i>บางส่วน</span>
-                  <span *ngIf="item.recording_pct === 0" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700"><i class="fas fa-times mr-1"></i>ยังไม่บันทึก</span>
-                </td>
-              </tr>
-              <tr *ngIf="viewData.length === 0">
-                <td colspan="9" class="px-4 py-8 text-center text-gray-400"><i class="fas fa-inbox text-3xl mb-2"></i><br>{{ searchQuery ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่พบข้อมูล' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Tab: recording-status — by-hospital (Desktop) -->
-        <div *ngIf="activeTab === 'recording-status' && monitorView === 'by-hospital'" class="overflow-x-auto hidden md:block">
-          <table class="w-full text-sm">
-            <thead class="bg-rose-50 text-rose-800 sticky top-0 z-10">
-              <tr>
-                <th class="px-4 py-3 text-left font-bold">#</th>
-                <th class="px-4 py-3 text-left font-bold">รหัส รพ.</th>
-                <th class="px-4 py-3 text-left font-bold">ชื่อหน่วยบริการ</th>
-                <th class="px-4 py-3 text-left font-bold">อำเภอ</th>
-                <th class="px-4 py-3 text-left font-bold">ประเภท</th>
-                <th class="px-4 py-3 text-right font-bold">ตัวชี้วัดทั้งหมด</th>
-                <th class="px-4 py-3 text-right font-bold">บันทึกแล้ว</th>
-                <th class="px-4 py-3 text-right font-bold">ค้างบันทึก</th>
-                <th class="px-4 py-3 text-right font-bold">% บันทึก</th>
-                <th class="px-4 py-3 text-center font-bold">สถานะ</th>
-                <th class="px-4 py-3 text-center font-bold">ดูรายละเอียด</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let item of viewData; let i = index" class="border-b border-gray-50 hover:bg-rose-50/30 transition-colors">
-                <td class="px-4 py-2.5 text-gray-500">{{ i + 1 }}</td>
-                <td class="px-4 py-2.5 text-gray-600 font-mono text-xs">{{ item.hospcode }}</td>
-                <td class="px-4 py-2.5 text-gray-800 font-medium">{{ item.hosname || '-' }} <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge></td>
-                <td class="px-4 py-2.5 text-gray-600">{{ item.distname || '-' }}</td>
-                <td class="px-4 py-2.5 text-gray-600 text-xs">{{ item.hostypename || '-' }}</td>
-                <td class="px-4 py-2.5 text-right text-gray-700">{{ item.total_indicators }}</td>
-                <td class="px-4 py-2.5 text-right font-bold text-emerald-700">{{ item.recorded_indicators }}</td>
-                <td class="px-4 py-2.5 text-right font-bold text-rose-600">{{ item.missing_indicators }}</td>
-                <td class="px-4 py-2.5 text-right font-bold" [class]="item.recording_pct >= 100 ? 'text-green-600' : (item.recording_pct > 0 ? 'text-amber-600' : 'text-red-500')">
-                  {{ (item.recording_pct | number:'1.2-2') }}%
-                  <div class="w-full h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
-                    <div class="h-full rounded-full" [style.width.%]="item.recording_pct" [class]="item.recording_pct >= 100 ? 'bg-emerald-500' : (item.recording_pct > 0 ? 'bg-amber-500' : 'bg-rose-500')"></div>
-                  </div>
-                </td>
-                <td class="px-4 py-2.5 text-center">
-                  <span *ngIf="item.recording_pct >= 100" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><i class="fas fa-check mr-1"></i>ครบ</span>
-                  <span *ngIf="item.recording_pct > 0 && item.recording_pct < 100" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700"><i class="fas fa-hourglass-half mr-1"></i>บางส่วน</span>
-                  <span *ngIf="item.recording_pct === 0" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700"><i class="fas fa-times mr-1"></i>ค้าง</span>
-                </td>
-                <td class="px-4 py-2.5 text-center">
-                  <button *ngIf="item.missing_indicators > 0" (click)="openDrilldown(item)"
-                          class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[10px] font-bold transition-colors">
-                    <i class="fas fa-search mr-1"></i>ดูที่ค้าง ({{ item.missing_indicators }})
-                  </button>
-                  <span *ngIf="item.missing_indicators === 0" class="text-emerald-500 text-xs"><i class="fas fa-check-circle"></i></span>
-                </td>
-              </tr>
-              <tr *ngIf="viewData.length === 0">
-                <td colspan="11" class="px-4 py-8 text-center text-gray-400"><i class="fas fa-inbox text-3xl mb-2"></i><br>{{ searchQuery ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่พบข้อมูล' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
 
       <!-- Charts -->
-      <div *ngIf="!isLoading && reportData.length > 0 && activeTab !== 'recording-status' && activeTab !== 'by-dept' && activeTab !== 'by-dept-kpi'" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+      <div *ngIf="!isLoading && reportData.length > 0 && activeTab !== 'by-dept-kpi'" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
         <apx-chart
           [series]="barChartOptions.series"
           [chart]="barChartOptions.chart"
@@ -619,7 +412,7 @@
         ></apx-chart>
       </div>
 
-      <!-- ===== Tab: by-dept-kpi — สรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569) ===== -->
+      <!-- ===== Tab: by-dept-kpi — กลุ่มงานและสถานะการบันทึก (29 พ.ย. 2569 รวมแถบสรุปตัวชี้วัดของกลุ่มงาน + สรุปรายกลุ่มงาน + สถานะการบันทึก) ===== -->
       <ng-container *ngIf="activeTab === 'by-dept-kpi'">
         <div *ngIf="!selectedYear && !isLoading" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 mb-6 text-center text-gray-400">
           <i class="fas fa-calendar-alt text-3xl mb-2 block text-cyan-300"></i>
@@ -635,7 +428,7 @@
           <div class="bg-gradient-to-br from-green-500 to-green-700 rounded-2xl p-5 text-white shadow-lg">
             <p class="text-green-100 text-xs font-medium mb-1">ตัวชี้วัด</p>
             <p class="text-3xl font-bold">{{ deptKpiSummary.total_indicators }}</p>
-            <p class="text-green-100 text-xs mt-1">หน่วยบริการต้องกรอก {{ deptKpiSummary.total_pairs | number }} คู่</p>
+            <p id="dept-ind-status" class="text-green-100 text-xs mt-1">บันทึกครบทุกแห่ง {{ indStats.full }} · บางแห่ง {{ indStats.partial }} · ยังไม่มีผู้บันทึก {{ indStats.none }}</p>
           </div>
           <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl p-5 text-white shadow-lg">
             <p class="text-amber-100 text-xs font-medium mb-1">ร้อยละการบันทึกผลงาน (ทุกกลุ่มงาน)</p>
@@ -649,14 +442,26 @@
           </div>
         </div>
 
-        <div *ngIf="isLoading" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+        <!-- มุมมอง: รายกลุ่มงาน / รายตัวชี้วัด / รายหน่วยบริการ — ข้อมูลชุดเดียวกัน (คู่ตัวชี้วัด × หน่วยบริการที่ต้องกรอก) -->
+        <div id="dept-view-switch" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-4 no-print">
+          <div class="flex border-b border-gray-200 overflow-x-auto">
+            <button *ngFor="let v of deptViews" type="button" [attr.data-view]="v" (click)="switchDeptView(v)"
+                    [class]="deptView === v ? 'border-cyan-500 text-cyan-700 bg-cyan-50' : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'"
+                    class="flex-1 min-w-[150px] py-2.5 px-4 text-center border-b-2 font-medium text-sm focus:outline-none transition-colors">
+              <i class="fas mr-1.5" [ngClass]="v === 'dept' ? 'fa-layer-group' : v === 'indicator' ? 'fa-list-ol' : 'fa-hospital'"></i>{{ deptViewLabels[v] }}
+              <span *ngIf="v === 'hospital'" class="text-[10px] text-gray-400 ml-1">(ค้างมากสุดก่อน)</span>
+            </button>
+          </div>
+        </div>
+
+        <div *ngIf="isLoading || (deptView === 'hospital' && deptHosLoading)" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
           <app-skeleton-table [rows]="6" [cols]="6"></app-skeleton-table>
         </div>
 
-        <div *ngIf="!isLoading && selectedYear" id="dept-kpi-table" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6">
+        <div *ngIf="!isLoading && selectedYear && deptView === 'dept'" id="dept-kpi-table" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6">
           <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2">
             <i class="fas fa-layer-group text-cyan-600"></i>
-            <span class="font-bold text-gray-700 text-sm">สรุปข้อมูลตัวชี้วัดของกลุ่มงาน</span>
+            <span class="font-bold text-gray-700 text-sm">รายกลุ่มงาน</span>
             <span class="text-xs text-gray-400">ปีงบ {{ selectedYear }} · "คู่" = ตัวชี้วัด × หน่วยบริการที่ต้องกรอก (ทั้งที่มีผลงานแล้วและยังไม่มี)</span>
             <span id="dept-kpi-roster-note" class="basis-full text-xs text-gray-500">แสดงทุกกลุ่มงาน รวมกลุ่มงานที่ยังไม่มีตัวชี้วัด/เป้าหมาย/ผลงาน · ตัวชี้วัดเปิดการบันทึก {{ deptKpiSummary.ind_active || 0 | number }} · ปิดการบันทึก {{ deptKpiSummary.ind_inactive || 0 | number }} ตัวชี้วัด</span>
             <span class="ml-auto flex gap-2 no-print">
@@ -734,12 +539,13 @@
                               <th class="px-2 py-2 text-left font-bold">หมวดหมู่หลัก</th>
                               <th class="px-2 py-2 text-right font-bold">เป้าหมายรวม</th>
                               <th class="px-2 py-2 text-right font-bold">ผลงานรวม</th>
-                              <th class="px-2 py-2 text-center font-bold">หน่วยบริการ บันทึก / ต้องกรอก</th>
+                              <th class="px-2 py-2 text-center font-bold" title="คลิกจำนวนเพื่อดูรายชื่อหน่วยบริการ">หน่วยบริการ บันทึกแล้ว / ยังไม่บันทึก / ต้องกรอก</th>
                               <th class="px-2 py-2 text-right font-bold" title="ผลงานรวม ÷ เป้าหมายรวม × 100">ร้อยละ (ผลงาน ÷ เป้าหมาย)</th>
                             </tr>
                           </thead>
                           <tbody>
-                            <tr *ngFor="let r of g.indicators; let j = index" class="border-t border-cyan-100 bg-white/60">
+                            <ng-container *ngFor="let r of g.indicators; let j = index">
+                            <tr class="border-t border-cyan-100 bg-white/60">
                               <td class="px-2 py-2 text-gray-400">{{ j + 1 }}</td>
                               <td class="px-2 py-2">
                                 <div class="min-w-[240px]">
@@ -750,11 +556,13 @@
                               <td class="px-2 py-2 text-gray-500">{{ r.main_indicator_name || '-' }}</td>
                               <td class="px-2 py-2 text-right">{{ r._target_display || '-' }}</td>
                               <td class="px-2 py-2 text-right text-green-700 font-bold">{{ r.total_actual | number:'1.0-2' }}</td>
-                              <td class="px-2 py-2 text-center"><span class="font-bold" [class]="r.recorded_hospitals >= r.hospital_count ? 'text-emerald-600' : 'text-amber-600'">{{ r.recorded_hospitals }}</span> / {{ r.hospital_count }}</td>
+                              <td class="px-2 py-2 text-center whitespace-nowrap"><ng-container *ngTemplateOutlet="hosCounts; context: { $implicit: r }"></ng-container> / {{ r.hospital_count }}</td>
                               <td class="px-2 py-2 text-right font-bold" [ngClass]="r.target_value > 0 ? 'text-gray-800' : 'text-gray-400'">
                                 {{ r.target_value > 0 ? ((r.achievement_pct | number:'1.0-2') + '%') : 'ไม่มีเป้าหมาย' }}
                               </td>
                             </tr>
+                            <tr *ngIf="isHospOpen(r)"><td colspan="7" class="px-3 py-0 bg-white"><ng-container *ngTemplateOutlet="hospChips"></ng-container></td></tr>
+                            </ng-container>
                             <tr *ngIf="!g.indicators?.length" class="border-t border-cyan-100 bg-white/60">
                               <td colspan="7" class="px-2 py-3 text-center text-gray-400">{{ deptEmpty(g) }}<span *ngIf="deptNote(g) as n"> ({{ n }})</span></td>
                             </tr>
@@ -771,432 +579,178 @@
             </table>
           </div>
         </div>
+
+        <!-- มุมมองรายตัวชี้วัด (เดิมแถบสถานะการบันทึก › รายตัวชี้วัด + ยอดรวมเป้าหมาย/ผลงาน) -->
+        <div *ngIf="!isLoading && selectedYear && deptView === 'indicator'" id="dept-ind-table" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6">
+          <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2">
+            <i class="fas fa-list-ol text-cyan-600"></i>
+            <span class="font-bold text-gray-700 text-sm">รายตัวชี้วัด</span>
+            <span class="text-xs text-gray-400">ปีงบ {{ selectedYear }} · ตัวชี้วัด {{ indStats.count | number }} ตัว · บันทึกครบทุกแห่ง {{ indStats.full }} · บางแห่ง {{ indStats.partial }} · ยังไม่มีผู้บันทึก {{ indStats.none }} · คลิกจำนวนหน่วยบริการเพื่อดูรายชื่อ</span>
+          </div>
+          <ng-container *ngTemplateOutlet="deptSearch; context: { $implicit: deptIndViewData.length, total: deptIndRows.length, unit: 'ตัวชี้วัด' }"></ng-container>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm min-w-[1000px]">
+              <thead class="bg-cyan-50 text-cyan-800">
+                <tr class="whitespace-nowrap">
+                  <th class="px-3 py-3 text-left text-xs font-bold w-8">#</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold">ตัวชี้วัด</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold">กลุ่มงาน</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold">เป้าหมายรวม</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold">ผลงานรวม</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold" title="ผลงานรวม ÷ เป้าหมายรวม × 100">ร้อยละ (ผลงาน ÷ เป้าหมาย)</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold">หน่วยบริการ บันทึกแล้ว / ยังไม่บันทึก / ต้องกรอก</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold min-w-[140px]">ร้อยละการบันทึก</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold">สถานะ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <ng-container *ngFor="let r of deptIndViewData; let i = index">
+                  <tr class="border-b border-gray-50 hover:bg-cyan-50/40" [attr.data-ind]="r.indicator_id">
+                    <td class="px-3 py-2.5 text-gray-400 text-xs">{{ i + 1 }}</td>
+                    <td class="px-3 py-2.5"><div class="min-w-[240px]">
+                      <span class="font-medium text-gray-800">{{ r.kpi_indicators_name }}</span><span *ngIf="r | criteriaText as crit" class="text-xs font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="r.result_formula"></app-formula-badge>
+                      <div class="text-[10px] text-gray-400">{{ r.main_indicator_name || '-' }}</div>
+                      <app-indicator-badges class="block mt-0.5" [id]="r.indicator_id"></app-indicator-badges>
+                    </div></td>
+                    <td class="px-3 py-2.5 text-gray-600 text-xs"><div class="min-w-[150px]">{{ r.dept_name || '-' }}</div></td>
+                    <td class="px-3 py-2.5 text-right">{{ r._target_display || '-' }}</td>
+                    <td class="px-3 py-2.5 text-right text-green-700 font-bold">{{ r.total_actual | number:'1.0-2' }}</td>
+                    <td class="px-3 py-2.5 text-right font-bold" [ngClass]="r.target_value > 0 ? 'text-gray-800' : 'text-gray-400'">{{ r.target_value > 0 ? ((r.achievement_pct | number:'1.0-2') + '%') : 'ไม่มีเป้าหมาย' }}</td>
+                    <td class="px-3 py-2.5 text-center whitespace-nowrap"><ng-container *ngTemplateOutlet="hosCounts; context: { $implicit: r }"></ng-container> / {{ r.hospital_count }}</td>
+                    <td class="px-3 py-2.5"><ng-container *ngTemplateOutlet="pctBar; context: { $implicit: r.recording_pct }"></ng-container></td>
+                    <td class="px-3 py-2.5 text-center"><ng-container *ngTemplateOutlet="statusChip; context: { $implicit: r.recording_pct }"></ng-container></td>
+                  </tr>
+                  <tr *ngIf="isHospOpen(r)"><td colspan="9" class="px-4 py-0 bg-white"><ng-container *ngTemplateOutlet="hospChips"></ng-container></td></tr>
+                </ng-container>
+                <tr *ngIf="deptIndViewData.length === 0">
+                  <td colspan="9" class="px-4 py-8 text-center text-gray-400"><i class="fas fa-inbox text-3xl mb-2"></i><br>{{ searchQuery ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่พบข้อมูล' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- มุมมองรายหน่วยบริการ (เดิมแถบสถานะการบันทึก › รายหน่วยบริการ) -->
+        <div *ngIf="!isLoading && !deptHosLoading && selectedYear && deptView === 'hospital'" id="dept-hos-table" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-6">
+          <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2">
+            <i class="fas fa-hospital text-cyan-600"></i>
+            <span class="font-bold text-gray-700 text-sm">รายหน่วยบริการ</span>
+            <span id="dept-hos-stats" class="text-xs text-gray-400">ปีงบ {{ selectedYear }} · หน่วยบริการ {{ hosStats.count | number }} แห่ง · บันทึกครบ {{ hosStats.full }} · บางส่วน {{ hosStats.partial }} · ยังไม่บันทึก {{ hosStats.none }} · ร้อยละการบันทึก {{ hosStats.pct | number:'1.0-2' }}% ({{ hosStats.recorded | number }} / {{ hosStats.total | number }} คู่)</span>
+          </div>
+          <ng-container *ngTemplateOutlet="deptSearch; context: { $implicit: deptHosViewData.length, total: deptHosRows.length, unit: 'แห่ง' }"></ng-container>
+          <!-- มือถือ -->
+          <div class="md:hidden p-3 space-y-2">
+            <div *ngFor="let r of deptHosViewData" class="bg-white rounded-xl border border-gray-200 p-3 shadow-sm">
+              <p class="font-bold text-gray-900 text-sm">{{ r.hosname || r.hospcode }} <app-zone-badge [hospcode]="r.hospcode"></app-zone-badge></p>
+              <p class="text-[10px] text-gray-400">{{ r.distname }} | {{ r.hostypename }} | {{ r.hospcode }}</p>
+              <div class="grid grid-cols-3 gap-1 mt-2 text-xs text-center">
+                <div class="bg-emerald-50 rounded p-1"><p class="text-[10px] text-gray-500">บันทึก</p><p class="font-bold text-emerald-700">{{ r.recorded_indicators }}/{{ r.total_indicators }}</p></div>
+                <div class="bg-rose-50 rounded p-1"><p class="text-[10px] text-gray-500">ค้าง</p><p class="font-bold text-rose-600">{{ r.missing_indicators }}</p></div>
+                <div class="bg-gray-50 rounded p-1"><p class="text-[10px] text-gray-500">%</p><p class="font-bold">{{ r.recording_pct | number:'1.0-0' }}%</p></div>
+              </div>
+              <button *ngIf="r.missing_indicators > 0" (click)="openDrilldown(r)" class="w-full mt-2 px-2 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-bold"><i class="fas fa-search mr-1"></i>ดูตัวชี้วัดที่ค้าง ({{ r.missing_indicators }})</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto hidden md:block">
+            <table class="w-full text-sm min-w-[1100px]">
+              <thead class="bg-cyan-50 text-cyan-800">
+                <tr class="whitespace-nowrap">
+                  <th class="px-3 py-3 text-left text-xs font-bold">#</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold">หน่วยบริการ</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold">อำเภอ</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold">ประเภท</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold">ตัวชี้วัดที่ต้องกรอก</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold text-emerald-700">บันทึกแล้ว</th>
+                  <th class="px-3 py-3 text-right text-xs font-bold text-rose-600">ค้างบันทึก</th>
+                  <th class="px-3 py-3 text-left text-xs font-bold min-w-[140px]">ร้อยละการบันทึก</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold">สถานะ</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold">ดูรายละเอียด</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of deptHosViewData; let i = index" class="border-b border-gray-50 hover:bg-cyan-50/40" [attr.data-hos]="r.hospcode">
+                  <td class="px-3 py-2.5 text-gray-400 text-xs">{{ i + 1 }}</td>
+                  <td class="px-3 py-2.5 text-gray-800 font-medium"><div class="min-w-[200px]">{{ r.hosname || r.hospcode }} <app-zone-badge [hospcode]="r.hospcode"></app-zone-badge><div class="text-[10px] text-gray-400 font-mono">{{ r.hospcode }}</div></div></td>
+                  <td class="px-3 py-2.5 text-gray-600">{{ r.distname || '-' }}</td>
+                  <td class="px-3 py-2.5 text-gray-600 text-xs"><div class="min-w-[110px]">{{ r.hostypename || '-' }}</div></td>
+                  <td class="px-3 py-2.5 text-right text-gray-700">{{ r.total_indicators }}</td>
+                  <td class="px-3 py-2.5 text-right font-bold text-emerald-700">{{ r.recorded_indicators }}</td>
+                  <td class="px-3 py-2.5 text-right font-bold text-rose-600">{{ r.missing_indicators }}</td>
+                  <td class="px-3 py-2.5"><ng-container *ngTemplateOutlet="pctBar; context: { $implicit: r.recording_pct }"></ng-container></td>
+                  <td class="px-3 py-2.5 text-center"><ng-container *ngTemplateOutlet="statusChip; context: { $implicit: r.recording_pct }"></ng-container></td>
+                  <td class="px-3 py-2.5 text-center">
+                    <button *ngIf="r.missing_indicators > 0" (click)="openDrilldown(r)" class="px-2 py-1 whitespace-nowrap bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-[10px] font-bold"><i class="fas fa-search mr-1"></i>ดูที่ค้าง ({{ r.missing_indicators }})</button>
+                    <span *ngIf="r.missing_indicators === 0" class="text-emerald-500 text-xs"><i class="fas fa-check-circle"></i></span>
+                  </td>
+                </tr>
+                <tr *ngIf="deptHosViewData.length === 0">
+                  <td colspan="10" class="px-4 py-8 text-center text-gray-400"><i class="fas fa-inbox text-3xl mb-2"></i><br>{{ searchQuery ? 'ไม่พบรายการที่ตรงกับคำค้น' : 'ไม่พบข้อมูล' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </ng-container>
 
-      <!-- Tab: by-dept — Summary Cards -->
-      <div *ngIf="activeTab === 'by-dept'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div class="bg-gradient-to-br from-violet-500 to-violet-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-violet-100 text-xs font-medium mb-1">กลุ่มงานทั้งหมด</p>
-              <p class="text-3xl font-bold">{{ deptSummarySummary.total_depts }}</p>
-              <p class="text-violet-200 text-xs mt-1">มีตัวชี้วัด {{ deptSummarySummary.depts_with_indicators ?? deptSummarySummary.total_depts }} · ยังไม่มีตัวชี้วัด {{ deptSummarySummary.depts_no_indicators || 0 }}</p>
-            </div>
-            <i class="fas fa-building text-4xl text-violet-300"></i>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-emerald-100 text-xs font-medium mb-1">กลุ่มงานที่คีย์ครบทุกตัวชี้วัด</p>
-              <p class="text-3xl font-bold">{{ deptSummarySummary.fully_covered }}</p>
-              <p class="text-emerald-200 text-xs mt-1">จาก {{ deptSummarySummary.depts_with_indicators ?? deptSummarySummary.total_depts }} กลุ่มงานที่มีตัวชี้วัด</p>
-            </div>
-            <i class="fas fa-check-circle text-4xl text-emerald-300"></i>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-rose-500 to-rose-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-rose-100 text-xs font-medium mb-1">กลุ่มงานที่ยังไม่คีย์เลย</p>
-              <p class="text-3xl font-bold">{{ deptSummarySummary.not_entered }}</p>
-              <p class="text-rose-200 text-xs mt-1">ไม่มีผลงานในระบบ</p>
-            </div>
-            <i class="fas fa-exclamation-triangle text-4xl text-rose-300"></i>
-          </div>
-        </div>
-        <div class="bg-gradient-to-br from-sky-500 to-sky-700 rounded-2xl p-5 text-white shadow-lg">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sky-100 text-xs font-medium mb-1">%ความครอบคลุมเฉลี่ย</p>
-              <p class="text-3xl font-bold">{{ deptSummarySummary.avg_coverage_pct | number:'1.0-1' }}%</p>
-              <p class="text-sky-200 text-xs mt-1">เฉลี่ยข้ามกลุ่มงานที่มีตัวชี้วัด</p>
-            </div>
-            <i class="fas fa-chart-pie text-4xl text-sky-300"></i>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tab: by-dept — No year selected -->
-      <div *ngIf="activeTab === 'by-dept' && !selectedYear && !isLoading" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 mb-6 text-center text-gray-400">
-        <i class="fas fa-calendar-alt text-3xl mb-2 block text-violet-300"></i>
-        <p class="text-sm font-medium">กรุณาเลือกปีงบประมาณเพื่อดูข้อมูล</p>
-      </div>
-
-      <!-- Tab: by-dept — Loading skeleton -->
-      <div *ngIf="activeTab === 'by-dept' && isLoading" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
-        <app-skeleton-table [rows]="6" [cols]="6"></app-skeleton-table>
-      </div>
-
-      <!-- Tab: by-dept — Dept Table (accordion inline) -->
-      <div *ngIf="activeTab === 'by-dept' && !isLoading" class="bg-white rounded-2xl shadow-sm border border-gray-100 mb-4">
-        <!-- Header -->
-        <div class="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
-          <i class="fas fa-building text-violet-600"></i>
-          <span class="font-bold text-gray-700 text-sm">สรุปรายกลุ่มงาน</span>
-          <span class="text-xs text-gray-400 ml-1">ปีงบ {{ selectedYear || 'ทั้งหมด' }}</span>
-          <span class="ml-auto text-xs text-violet-600 font-medium">คลิกแถวเพื่อดูตัวชี้วัดแต่ละตัว</span>
-        </div>
-        <div id="dept-summary-roster-note" class="px-5 py-2 border-b border-gray-100 text-xs text-gray-500">
-          แสดงทุกกลุ่มงาน รวมกลุ่มงานที่ยังไม่มีตัวชี้วัด · ตัวชี้วัดเปิดการบันทึก {{ deptSummarySummary.ind_active || 0 | number }} · ปิดการบันทึก {{ deptSummarySummary.ind_inactive || 0 | number }} ตัวชี้วัด
-          ("ตัวชี้วัดทั้งหมด" ในตารางนับเฉพาะตัวชี้วัดที่เปิดการบันทึก)
-        </div>
+      <!-- ส่วนที่ใช้ร่วมของแถบกลุ่มงานและสถานะการบันทึก -->
+      <ng-template #deptSearch let-shown let-total="total" let-unit="unit">
         <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2 no-print">
           <div class="relative flex-1 min-w-[220px] max-w-lg">
             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-            <input id="report-dept-search" type="text" [ngModel]="searchQuery" (ngModelChange)="onSearchChange($event)" [placeholder]="searchPlaceholder"
-                   class="w-full pl-9 pr-9 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-violet-500 outline-none hover:border-violet-400 transition-colors">
+            <input id="report-dept-view-search" type="text" [ngModel]="searchQuery" (ngModelChange)="onSearchChange($event)" [placeholder]="searchPlaceholder"
+                   class="w-full pl-9 pr-9 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none hover:border-cyan-400 transition-colors">
             <button *ngIf="searchQuery" type="button" (click)="onSearchChange('')" title="ล้างคำค้น"
-                    class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100">
-              <i class="fas fa-times text-xs"></i>
-            </button>
+                    class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100"><i class="fas fa-times text-xs"></i></button>
           </div>
-          <span id="report-dept-search-count" class="text-xs text-gray-500">
-            <ng-container *ngIf="searchQuery; else deptAllCount">พบ <strong class="text-violet-700">{{ deptViewData.length }}</strong> จาก {{ deptSummaryData.length }} กลุ่มงาน</ng-container>
-            <ng-template #deptAllCount>ทั้งหมด {{ deptSummaryData.length }} กลุ่มงาน</ng-template>
+          <span id="report-dept-view-search-count" class="text-xs text-gray-500">
+            <ng-container *ngIf="searchQuery; else dvAll">พบ <strong class="text-cyan-700">{{ shown }}</strong> จาก {{ total }} {{ unit }}</ng-container>
+            <ng-template #dvAll>ทั้งหมด {{ total }} {{ unit }}</ng-template>
           </span>
         </div>
-
-        <!-- Desktop table -->
-        <div class="hidden md:block overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead class="bg-violet-50 text-violet-800 sticky top-0 z-10">
-              <tr>
-                <th class="px-4 py-3 text-left text-xs font-bold w-8">#</th>
-                <th class="px-4 py-3 text-left text-xs font-bold">กลุ่มงาน</th>
-                <th class="px-4 py-3 text-center text-xs font-bold">ตัวชี้วัดทั้งหมด</th>
-                <th class="px-4 py-3 text-center text-xs font-bold text-emerald-700">คีย์แล้ว</th>
-                <th class="px-4 py-3 text-center text-xs font-bold text-rose-600">ยังไม่คีย์</th>
-                <th class="px-4 py-3 text-left text-xs font-bold min-w-[160px]">%ความครอบคลุม</th>
-                <th class="px-4 py-3 text-center text-xs font-bold w-10"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <ng-container *ngFor="let dept of deptViewData; let i = index">
-                <!-- แถวกลุ่มงาน -->
-                <tr (click)="openDeptDrilldown(dept)"
-                    class="cursor-pointer transition-colors hover:bg-violet-50" [attr.data-dept]="dept.dept_name"
-                    [attr.data-empty]="dept.no_indicators ? '1' : null" [class.opacity-70]="dept.no_indicators"
-                    [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id
-                      ? 'bg-violet-50 border-l-4 border-l-violet-500'
-                      : 'border-b border-gray-50'">
-                  <td class="px-4 py-3 text-gray-400 text-xs">{{ i + 1 }}</td>
-                  <td class="px-4 py-3">
-                    <span class="font-semibold text-gray-800 text-sm">{{ dept.dept_name }}</span>
-                    <div *ngIf="deptNote(dept)" class="text-[11px] text-gray-500" data-dept-note>{{ deptNote(dept) }}</div>
-                    <div *ngIf="dept.no_indicators" class="text-[11px] text-amber-600"><i class="fas fa-info-circle mr-0.5"></i>{{ deptEmpty(dept) }}</div>
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 text-gray-700 font-bold text-sm">{{ dept.total_indicators }}</span>
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-full font-bold text-sm"
-                          [ngClass]="dept.entered_indicators === dept.total_indicators && dept.total_indicators > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-50 text-emerald-600'">
-                      {{ dept.entered_indicators }}
-                    </span>
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-full font-bold text-sm"
-                          [ngClass]="dept.not_entered_indicators > 0 ? 'bg-rose-100 text-rose-700' : 'bg-gray-50 text-gray-400'">
-                      {{ dept.not_entered_indicators }}
-                    </span>
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="flex items-center gap-2">
-                      <div class="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden min-w-[80px]">
-                        <div class="h-2.5 rounded-full transition-all"
-                             [ngClass]="dept.avg_coverage_pct >= 80 ? 'bg-emerald-500' : dept.avg_coverage_pct >= 50 ? 'bg-amber-400' : 'bg-rose-400'"
-                             [style.width.%]="dept.avg_coverage_pct"></div>
-                      </div>
-                      <span class="text-xs font-bold w-10 text-right"
-                            [ngClass]="dept.avg_coverage_pct >= 80 ? 'text-emerald-600' : dept.avg_coverage_pct >= 50 ? 'text-amber-600' : 'text-rose-600'">
-                        {{ dept.avg_coverage_pct | number:'1.0-1' }}%
-                      </span>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <i class="fas text-violet-500 text-xs transition-transform"
-                       [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id ? 'fa-chevron-up text-violet-700' : 'fa-chevron-down'"></i>
-                  </td>
-                </tr>
-
-                <!-- Accordion: drill-down row (เฉพาะ dept ที่เลือก) -->
-                <tr *ngIf="selectedDeptForDrilldown?.dept_id === dept.dept_id" class="border-b border-violet-200">
-                  <td colspan="7" class="p-0 bg-violet-50/40">
-                    <!-- loading -->
-                    <div *ngIf="deptDrilldownLoading" class="px-6 py-4 flex items-center gap-2 text-violet-600 text-sm">
-                      <i class="fas fa-spinner fa-spin"></i> กำลังโหลดตัวชี้วัด...
-                    </div>
-                    <!-- indicator sub-table -->
-                    <div *ngIf="!deptDrilldownLoading" class="px-6 py-3">
-                      <!-- mini summary -->
-                      <div class="flex flex-wrap gap-4 text-xs text-gray-500 mb-2">
-                        <span><i class="fas fa-list-ol mr-1 text-violet-400"></i>ทั้งหมด <strong class="text-gray-700">{{ deptDrilldownData.length }}</strong> ตัว</span>
-                        <span><i class="fas fa-check-circle mr-1 text-emerald-400"></i>มี รพ.บันทึก <strong class="text-emerald-700">{{ deptDrilldownEnteredCount }}</strong> ตัว</span>
-                        <span><i class="fas fa-hourglass-half mr-1 text-rose-400"></i>ยังไม่มี รพ.บันทึก <strong class="text-rose-700">{{ deptDrilldownNotEnteredCount }}</strong> ตัว</span>
-                      </div>
-                      <table class="w-full text-xs border border-violet-100 rounded-xl overflow-hidden">
-                        <thead class="bg-violet-100/60 text-violet-800">
-                          <tr>
-                            <th class="px-3 py-2 text-left font-bold">#</th>
-                            <th class="px-3 py-2 text-left font-bold">หมวดหมู่หลัก</th>
-                            <th class="px-3 py-2 text-left font-bold">ชื่อตัวชี้วัด</th>
-                            <th class="px-3 py-2 text-center font-bold">รพ.ทั้งหมด</th>
-                            <th class="px-3 py-2 text-center font-bold text-emerald-700">คีย์แล้ว</th>
-                            <th class="px-3 py-2 text-center font-bold text-rose-600">ค้างอยู่</th>
-                            <th class="px-3 py-2 text-left font-bold min-w-[130px]">%บันทึก</th>
-                          </tr>
-                        </thead>
-                        <tbody class="bg-white">
-                          <ng-container *ngFor="let ind of deptDrilldownData; let j = index">
-                            <!-- แถวตัวชี้วัด -->
-                            <tr class="border-t border-violet-50 hover:bg-violet-50/30 transition-colors"
-                                [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id ? 'bg-violet-50/50' : ''">
-                              <td class="px-3 py-2 text-gray-400">{{ j + 1 }}</td>
-                              <td class="px-3 py-2 text-gray-500 whitespace-normal break-words max-w-[130px]">{{ ind.main_indicator_name || '-' }}</td>
-                              <td class="px-3 py-2 text-gray-800 font-medium whitespace-normal break-words"><div class="min-w-[240px]">{{ ind.kpi_indicators_name }}<span *ngIf="ind | criteriaText as crit" class="text-xs font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="ind.result_formula"></app-formula-badge><app-indicator-badges class="block mt-0.5" [id]="ind.indicator_id ?? ind.id"></app-indicator-badges></div></td>
-                              <td class="px-3 py-2 text-center text-gray-600 font-medium">{{ ind.total_hospitals }}</td>
-                              <!-- คีย์แล้ว — คลิกได้ -->
-                              <td class="px-3 py-2 text-center cursor-pointer select-none"
-                                  [ngClass]="ind.recorded_hospitals > 0 ? 'hover:bg-emerald-50' : ''"
-                                  (click)="ind.recorded_hospitals > 0 && openHospDrilldown(ind, 'recorded')">
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold transition-colors"
-                                      [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'recorded'
-                                        ? 'bg-emerald-200 text-emerald-800 ring-1 ring-emerald-400'
-                                        : ind.recorded_hospitals === ind.total_hospitals && ind.total_hospitals > 0
-                                          ? 'bg-emerald-100 text-emerald-700'
-                                          : 'bg-emerald-50 text-emerald-600'">
-                                  {{ ind.recorded_hospitals }}
-                                  <i *ngIf="ind.recorded_hospitals > 0" class="fas text-[9px]"
-                                     [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'recorded' ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
-                                </span>
-                              </td>
-                              <!-- ค้างอยู่ — คลิกได้ -->
-                              <td class="px-3 py-2 text-center cursor-pointer select-none"
-                                  [ngClass]="ind.missing_hospitals > 0 ? 'hover:bg-rose-50' : ''"
-                                  (click)="ind.missing_hospitals > 0 && openHospDrilldown(ind, 'missing')">
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold transition-colors"
-                                      [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'missing'
-                                        ? 'bg-rose-200 text-rose-800 ring-1 ring-rose-400'
-                                        : ind.missing_hospitals > 0
-                                          ? 'bg-rose-100 text-rose-700'
-                                          : 'bg-gray-100 text-gray-400'">
-                                  {{ ind.missing_hospitals }}
-                                  <i *ngIf="ind.missing_hospitals > 0" class="fas text-[9px]"
-                                     [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'missing' ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
-                                </span>
-                              </td>
-                              <td class="px-3 py-2">
-                                <div *ngIf="ind.total_hospitals > 0" class="flex items-center gap-1.5">
-                                  <div class="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden min-w-[70px]">
-                                    <div class="h-2 rounded-full transition-all"
-                                         [ngClass]="ind.recording_pct >= 80 ? 'bg-emerald-500' : ind.recording_pct >= 50 ? 'bg-amber-400' : 'bg-rose-400'"
-                                         [style.width.%]="ind.recording_pct"></div>
-                                  </div>
-                                  <span class="font-bold w-9 text-right"
-                                        [ngClass]="ind.recording_pct >= 80 ? 'text-emerald-600' : ind.recording_pct >= 50 ? 'text-amber-600' : 'text-rose-600'">
-                                    {{ ind.recording_pct | number:'1.0-1' }}%
-                                  </span>
-                                </div>
-                                <span *ngIf="ind.total_hospitals === 0" class="text-gray-300">ไม่มีข้อมูล</span>
-                              </td>
-                            </tr>
-
-                            <!-- Accordion: รายชื่อ รพ. ของตัวชี้วัดนี้ -->
-                            <tr *ngIf="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id">
-                              <td colspan="7" class="px-4 py-0 bg-white border-t border-dashed"
-                                  [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'border-emerald-200' : 'border-rose-200'">
-                                <!-- loading -->
-                                <div *ngIf="hospDrilldownLoading" class="py-3 flex items-center gap-2 text-xs"
-                                     [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'text-emerald-600' : 'text-rose-600'">
-                                  <i class="fas fa-spinner fa-spin"></i> กำลังโหลดรายชื่อ รพ....
-                                </div>
-                                <!-- hospital chips -->
-                                <div *ngIf="!hospDrilldownLoading" class="py-3">
-                                  <p class="text-[10px] font-bold mb-2"
-                                     [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'text-emerald-700' : 'text-rose-700'">
-                                    <i class="fas mr-1" [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'fa-check-circle' : 'fa-hourglass-half'"></i>
-                                    {{ selectedIndForHospDrilldown?.filter === 'recorded' ? 'รพ.ที่คีย์แล้ว' : 'รพ.ที่ยังค้าง' }}
-                                    ({{ hospDrilldownData.length }} แห่ง)
-                                  </p>
-                                  <div *ngIf="hospDrilldownData.length > 0" class="flex flex-wrap gap-1.5">
-                                    <span *ngFor="let h of hospDrilldownData"
-                                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium border"
-                                          [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded'
-                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                            : 'bg-rose-50 border-rose-200 text-rose-800'">
-                                      <span class="font-semibold">{{ h.hosname || h.hospcode }}</span>
-                                      <app-zone-badge [hospcode]="h.hospcode"></app-zone-badge>
-                                      <span class="opacity-60 text-[9px]">{{ h.hostypename || h.hostype }}</span>
-                                      <span *ngIf="h.distname" class="opacity-50 text-[9px]">· {{ h.distname }}</span>
-                                    </span>
-                                  </div>
-                                  <p *ngIf="hospDrilldownData.length === 0" class="text-xs text-gray-400 italic">ไม่พบข้อมูล</p>
-                                </div>
-                              </td>
-                            </tr>
-                          </ng-container>
-                          <tr *ngIf="deptDrilldownData.length === 0">
-                            <td colspan="7" class="px-4 py-4 text-center text-gray-400">
-                              <i class="fas fa-inbox mr-1"></i>ไม่พบตัวชี้วัดที่ active
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              </ng-container>
-              <tr *ngIf="deptViewData.length === 0">
-                <td colspan="7" class="px-4 py-8 text-center text-gray-400">
-                  <i class="fas fa-inbox text-3xl mb-2 block"></i>{{ searchQuery ? 'ไม่พบกลุ่มงานที่ตรงกับคำค้น' : 'ไม่พบข้อมูล — กรุณาเลือกปีงบประมาณ' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Mobile cards (accordion) -->
-        <div class="md:hidden divide-y divide-gray-50">
-          <ng-container *ngFor="let dept of deptViewData; let i = index">
-            <!-- dept card header -->
-            <div (click)="openDeptDrilldown(dept)"
-                 class="p-4 cursor-pointer hover:bg-violet-50 transition-colors"
-                 [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id ? 'bg-violet-50 border-l-4 border-violet-500' : ''">
-              <div class="flex items-start justify-between mb-2">
-                <div>
-                  <p class="font-semibold text-gray-800 text-sm">{{ dept.dept_name }}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">ตัวชี้วัด {{ dept.total_indicators }} ตัว</p>
-                  <p *ngIf="deptNote(dept)" class="text-[11px] text-gray-500">{{ deptNote(dept) }}</p>
-                  <p *ngIf="dept.no_indicators" class="text-[11px] text-amber-600">{{ deptEmpty(dept) }}</p>
-                </div>
-                <i class="fas text-violet-400 mt-1"
-                   [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id ? 'fa-chevron-up text-violet-600' : 'fa-chevron-down'"></i>
-              </div>
-              <div class="grid grid-cols-3 gap-2 text-xs text-center mb-2">
-                <div class="bg-gray-50 rounded-lg p-2">
-                  <p class="text-gray-400 text-[10px]">ทั้งหมด</p>
-                  <p class="font-bold text-gray-700 text-base">{{ dept.total_indicators }}</p>
-                </div>
-                <div class="bg-emerald-50 rounded-lg p-2">
-                  <p class="text-emerald-600 text-[10px]">คีย์แล้ว</p>
-                  <p class="font-bold text-emerald-700 text-base">{{ dept.entered_indicators }}</p>
-                </div>
-                <div class="rounded-lg p-2" [ngClass]="dept.not_entered_indicators > 0 ? 'bg-rose-50' : 'bg-gray-50'">
-                  <p class="text-[10px]" [ngClass]="dept.not_entered_indicators > 0 ? 'text-rose-600' : 'text-gray-400'">ยังไม่คีย์</p>
-                  <p class="font-bold text-base" [ngClass]="dept.not_entered_indicators > 0 ? 'text-rose-700' : 'text-gray-400'">{{ dept.not_entered_indicators }}</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <div class="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div class="h-2 rounded-full"
-                       [ngClass]="dept.avg_coverage_pct >= 80 ? 'bg-emerald-500' : dept.avg_coverage_pct >= 50 ? 'bg-amber-400' : 'bg-rose-400'"
-                       [style.width.%]="dept.avg_coverage_pct"></div>
-                </div>
-                <span class="text-xs font-bold w-10 text-right"
-                      [ngClass]="dept.avg_coverage_pct >= 80 ? 'text-emerald-600' : dept.avg_coverage_pct >= 50 ? 'text-amber-600' : 'text-rose-600'">
-                  {{ dept.avg_coverage_pct | number:'1.0-1' }}%
-                </span>
-              </div>
+      </ng-template>
+      <!-- จำนวนหน่วยบริการ บันทึกแล้ว / ยังไม่บันทึก (คลิก = รายชื่อ) -->
+      <ng-template #hosCounts let-r>
+        <button type="button" data-hos-filter="recorded" [disabled]="!(r.recorded_hospitals > 0)" (click)="openHospDrilldown(r, 'recorded')"
+                class="px-1.5 py-0.5 rounded-full font-bold" [ngClass]="isHospOpen(r, 'recorded') ? 'bg-emerald-200 text-emerald-800 ring-1 ring-emerald-400' : 'text-emerald-700 hover:bg-emerald-50'">{{ r.recorded_hospitals }}</button>
+        /
+        <button type="button" data-hos-filter="missing" [disabled]="!(r.hospital_count - r.recorded_hospitals > 0)" (click)="openHospDrilldown(r, 'missing')"
+                class="px-1.5 py-0.5 rounded-full font-bold" [ngClass]="isHospOpen(r, 'missing') ? 'bg-rose-200 text-rose-800 ring-1 ring-rose-400' : (r.hospital_count - r.recorded_hospitals > 0 ? 'text-rose-600 hover:bg-rose-50' : 'text-gray-400')">{{ r.hospital_count - r.recorded_hospitals }}</button>
+      </ng-template>
+      <!-- รายชื่อหน่วยบริการของตัวชี้วัดที่เลือก -->
+      <ng-template #hospChips>
+        <div id="dept-hosp-chips" class="py-3">
+          <div *ngIf="hospDrilldownLoading" class="text-xs text-gray-500"><i class="fas fa-spinner fa-spin mr-1"></i>กำลังโหลดรายชื่อหน่วยบริการ...</div>
+          <ng-container *ngIf="!hospDrilldownLoading">
+            <p class="text-[11px] font-bold mb-2" [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'text-emerald-700' : 'text-rose-700'">
+              <i class="fas mr-1" [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'fa-check-circle' : 'fa-hourglass-half'"></i>
+              {{ selectedIndForHospDrilldown?.filter === 'recorded' ? 'หน่วยบริการที่บันทึกแล้ว' : 'หน่วยบริการที่ยังไม่บันทึก' }} ({{ hospDrilldownData.length }} แห่ง)
+            </p>
+            <div class="flex flex-wrap gap-1.5">
+              <span *ngFor="let h of hospDrilldownData" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium border"
+                    [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'">
+                <span class="font-semibold">{{ h.hosname || h.hospcode }}</span>
+                <app-zone-badge [hospcode]="h.hospcode"></app-zone-badge>
+                <span class="opacity-60 text-[9px]">{{ h.hostypename || h.hostype }}</span>
+                <span *ngIf="h.distname" class="opacity-50 text-[9px]">· {{ h.distname }}</span>
+              </span>
             </div>
-            <!-- accordion: drill-down content ด้านล่างทันที -->
-            <div *ngIf="selectedDeptForDrilldown?.dept_id === dept.dept_id"
-                 class="bg-violet-50/50 border-b border-violet-100 px-4 pb-4 pt-3">
-              <!-- loading -->
-              <div *ngIf="deptDrilldownLoading" class="flex items-center gap-2 text-violet-600 text-sm py-2">
-                <i class="fas fa-spinner fa-spin"></i> กำลังโหลด...
-              </div>
-              <!-- mini summary -->
-              <div *ngIf="!deptDrilldownLoading" class="flex flex-wrap gap-3 text-xs text-gray-500 mb-3">
-                <span><i class="fas fa-list-ol mr-1 text-violet-400"></i><strong class="text-gray-700">{{ deptDrilldownData.length }}</strong> ตัว</span>
-                <span><i class="fas fa-check-circle mr-1 text-emerald-400"></i>บันทึกแล้ว <strong class="text-emerald-700">{{ deptDrilldownEnteredCount }}</strong></span>
-                <span><i class="fas fa-hourglass-half mr-1 text-rose-400"></i>ยังค้าง <strong class="text-rose-700">{{ deptDrilldownNotEnteredCount }}</strong></span>
-              </div>
-              <!-- indicator cards (mobile accordion) -->
-              <div *ngIf="!deptDrilldownLoading" class="space-y-2">
-                <ng-container *ngFor="let ind of deptDrilldownData; let j = index">
-                  <div class="bg-white rounded-xl border border-violet-100 px-3 py-2.5 shadow-sm"
-                       [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id ? 'ring-1 ring-violet-300' : ''">
-                    <p class="font-medium text-gray-800 text-xs break-words leading-snug mb-0.5">{{ ind.kpi_indicators_name }}<span *ngIf="ind | criteriaText as crit" class="font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="ind.result_formula"></app-formula-badge><app-indicator-badges class="block mt-0.5" [id]="ind.indicator_id ?? ind.id"></app-indicator-badges></p>
-                    <p class="text-[10px] text-gray-400 mb-2">{{ ind.main_indicator_name || '-' }}</p>
-                    <div class="grid grid-cols-3 gap-1.5 text-xs text-center mb-1.5">
-                      <div class="bg-gray-50 rounded p-1">
-                        <p class="text-[9px] text-gray-400">รพ.ทั้งหมด</p>
-                        <p class="font-bold text-gray-700">{{ ind.total_hospitals }}</p>
-                      </div>
-                      <!-- คีย์แล้ว — คลิกได้ -->
-                      <div class="rounded p-1 cursor-pointer select-none transition-colors"
-                           [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'recorded'
-                             ? 'bg-emerald-200 ring-1 ring-emerald-400'
-                             : ind.recorded_hospitals > 0 ? 'bg-emerald-50 active:bg-emerald-100' : 'bg-gray-50'"
-                           (click)="ind.recorded_hospitals > 0 && openHospDrilldown(ind, 'recorded')">
-                        <p class="text-[9px] text-emerald-600">คีย์แล้ว <i *ngIf="ind.recorded_hospitals > 0" class="fas fa-chevron-down text-[8px]"></i></p>
-                        <p class="font-bold text-emerald-700">{{ ind.recorded_hospitals }}</p>
-                      </div>
-                      <!-- ค้างอยู่ — คลิกได้ -->
-                      <div class="rounded p-1 cursor-pointer select-none transition-colors"
-                           [ngClass]="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id && selectedIndForHospDrilldown?.filter === 'missing'
-                             ? 'bg-rose-200 ring-1 ring-rose-400'
-                             : ind.missing_hospitals > 0 ? 'bg-rose-50 active:bg-rose-100' : 'bg-gray-50'"
-                           (click)="ind.missing_hospitals > 0 && openHospDrilldown(ind, 'missing')">
-                        <p class="text-[9px]" [ngClass]="ind.missing_hospitals > 0 ? 'text-rose-600' : 'text-gray-400'">
-                          ค้างอยู่ <i *ngIf="ind.missing_hospitals > 0" class="fas fa-chevron-down text-[8px]"></i>
-                        </p>
-                        <p class="font-bold" [ngClass]="ind.missing_hospitals > 0 ? 'text-rose-700' : 'text-gray-400'">{{ ind.missing_hospitals }}</p>
-                      </div>
-                    </div>
-                    <div *ngIf="ind.total_hospitals > 0" class="flex items-center gap-1.5">
-                      <div class="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                        <div class="h-1.5 rounded-full"
-                             [ngClass]="ind.recording_pct >= 80 ? 'bg-emerald-500' : ind.recording_pct >= 50 ? 'bg-amber-400' : 'bg-rose-400'"
-                             [style.width.%]="ind.recording_pct"></div>
-                      </div>
-                      <span class="text-[10px] font-bold w-8 text-right"
-                            [ngClass]="ind.recording_pct >= 80 ? 'text-emerald-600' : ind.recording_pct >= 50 ? 'text-amber-600' : 'text-rose-600'">
-                        {{ ind.recording_pct | number:'1.0-1' }}%
-                      </span>
-                    </div>
-                  </div>
-                  <!-- Mobile: hospital accordion ใต้ card ตัวชี้วัด -->
-                  <div *ngIf="selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id"
-                       class="rounded-xl border px-3 py-2.5 -mt-1"
-                       [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'">
-                    <div *ngIf="hospDrilldownLoading" class="flex items-center gap-2 text-xs py-1"
-                         [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'text-emerald-600' : 'text-rose-600'">
-                      <i class="fas fa-spinner fa-spin"></i> กำลังโหลด...
-                    </div>
-                    <div *ngIf="!hospDrilldownLoading">
-                      <p class="text-[10px] font-bold mb-2"
-                         [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'text-emerald-700' : 'text-rose-700'">
-                        <i class="fas mr-1" [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded' ? 'fa-check-circle' : 'fa-hourglass-half'"></i>
-                        {{ selectedIndForHospDrilldown?.filter === 'recorded' ? 'รพ.ที่คีย์แล้ว' : 'รพ.ที่ยังค้าง' }}
-                        ({{ hospDrilldownData.length }} แห่ง)
-                      </p>
-                      <div class="flex flex-wrap gap-1.5">
-                        <span *ngFor="let h of hospDrilldownData"
-                              class="inline-flex flex-col px-2 py-1 rounded-lg text-[10px] border"
-                              [ngClass]="selectedIndForHospDrilldown?.filter === 'recorded'
-                                ? 'bg-white border-emerald-200 text-emerald-900'
-                                : 'bg-white border-rose-200 text-rose-900'">
-                          <span class="font-semibold leading-tight">{{ h.hosname || h.hospcode }} <app-zone-badge [hospcode]="h.hospcode"></app-zone-badge></span>
-                          <span class="opacity-60 text-[9px]">{{ h.hostypename || h.hostype }}<span *ngIf="h.distname"> · {{ h.distname }}</span></span>
-                        </span>
-                      </div>
-                      <p *ngIf="hospDrilldownData.length === 0" class="text-xs text-gray-400 italic">ไม่พบข้อมูล</p>
-                    </div>
-                  </div>
-                </ng-container>
-                <div *ngIf="deptDrilldownData.length === 0" class="text-center text-gray-400 text-xs py-4">
-                  <i class="fas fa-inbox mr-1"></i>ไม่พบตัวชี้วัด
-                </div>
-              </div>
-            </div>
+            <p *ngIf="hospDrilldownData.length === 0" class="text-xs text-gray-400 italic">ไม่พบข้อมูล</p>
           </ng-container>
-          <div *ngIf="deptViewData.length === 0" class="p-8 text-center text-gray-400">
-            <i class="fas fa-inbox text-3xl mb-2 block"></i>{{ searchQuery ? 'ไม่พบกลุ่มงานที่ตรงกับคำค้น' : 'ไม่พบข้อมูล' }}
-          </div>
         </div>
-      </div>
+      </ng-template>
+      <ng-template #pctBar let-p>
+        <div class="flex items-center gap-2">
+          <div class="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden min-w-[70px]">
+            <div class="h-2 rounded-full" [ngClass]="'bg-' + pctTone(p) + '-500'" [style.width.%]="p > 100 ? 100 : p"></div>
+          </div>
+          <span class="text-xs font-bold w-14 text-right" [ngClass]="'text-' + pctTone(p) + '-600'">{{ p | number:'1.0-2' }}%</span>
+        </div>
+      </ng-template>
+      <ng-template #statusChip let-p>
+        <span *ngIf="p >= 100" class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><i class="fas fa-check mr-1"></i>ครบ</span>
+        <span *ngIf="p > 0 && p < 100" class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700"><i class="fas fa-hourglass-half mr-1"></i>บางส่วน</span>
+        <span *ngIf="!(p > 0)" class="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700"><i class="fas fa-times mr-1"></i>ยังไม่บันทึก</span>
+      </ng-template>
 
       <div *ngIf="!isLoading && activeTab === 'by-district' && reportData.length > 0" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
         <apx-chart

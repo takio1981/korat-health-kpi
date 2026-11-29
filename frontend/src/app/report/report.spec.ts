@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { testProviders } from '../testing/test-providers';
-import { ReportComponent, filterReportRows, REPORT_SEARCH_FIELDS, REPORT_SEARCH_PLACEHOLDER, filterDeptKpiGroups, deptKpiExcelRows, REPORT_TAB_LABELS } from './report';
+import { ReportComponent, filterReportRows, REPORT_SEARCH_FIELDS, REPORT_SEARCH_PLACEHOLDER, filterDeptKpiGroups, deptKpiExcelRows, REPORT_TAB_LABELS, flattenDeptKpi, hospitalRecordingRows, recordingCounts, deptIndicatorExcelRows, deptHospitalExcelRows } from './report';
 
 describe('รายงานสรุปผล — ค้นหาในแต่ละแถบ (ฟังก์ชันล้วน)', () => {
   const inds = [
@@ -22,13 +22,12 @@ describe('รายงานสรุปผล — ค้นหาในแต�
   it('รายหน่วยบริการ: ชื่อ/รหัส/อำเภอ — รายอำเภอ/รายปี/กลุ่มงาน', () => {
     const hos = [{ hosname: 'รพ.มหาราช', hospcode: '10669', distname: 'เมือง' }, { hosname: 'รพ.สต.บ้านโพธิ์', hospcode: '03001', distname: 'โนนสูง' }];
     expect(filterReportRows(hos, 'by-hospital', '10669')).toEqual([hos[0]]);
-    expect(filterReportRows(hos, 'recording-status:by-hospital', 'โนนสูง')).toEqual([hos[1]]);
+    expect(filterReportRows(hos, 'by-dept-kpi:hospital', 'โนนสูง')).toEqual([hos[1]]);
     expect(filterReportRows([{ distname: 'ปักธงชัย', distid: '3021' }], 'by-district', 'ปัก').length).toBe(1);
     expect(filterReportRows([{ year_bh: '2569' }, { year_bh: '2570' }], 'by-year', '2570')).toEqual([{ year_bh: '2570' }]);
-    expect(filterReportRows([{ dept_name: 'กลุ่มงานประกัน', dept_code: 'ปส' }], 'by-dept', 'ประกัน').length).toBe(1);
   });
   it('ทุกแถบมีช่องค้นหาและข้อความแนะนำ', () => {
-    for (const k of ['by-indicator', 'by-hospital', 'by-district', 'by-year', 'recording-status:by-indicator', 'recording-status:by-hospital', 'by-dept', 'by-dept-kpi']) {
+    for (const k of ['by-indicator', 'by-hospital', 'by-district', 'by-year', 'by-dept-kpi', 'by-dept-kpi:indicator', 'by-dept-kpi:hospital']) {
       expect(REPORT_SEARCH_FIELDS[k]?.length).toBeGreaterThan(0);
       expect(REPORT_SEARCH_PLACEHOLDER[k]).toBeTruthy();
     }
@@ -65,22 +64,22 @@ describe('ReportComponent — กล่องค้นหา', () => {
     expect(c.viewData.length).toBe(2);
   });
 
-  it('สถานะการบันทึก: คำค้นแยกตามมุมมอง + แถบสรุปรายกลุ่มงานกรอง deptViewData', async () => {
+  it('แถบกลุ่มงานและสถานะการบันทึก: คำค้นแยกตามมุมมอง (รายตัวชี้วัด / รายหน่วยบริการ)', async () => {
     const { f } = await setup();
     const c = f.componentInstance;
-    c.activeTab = 'recording-status';
-    c.monitorView = 'by-hospital';
-    c.reportData = [{ hosname: 'รพ.ก', hospcode: '10669' }, { hosname: 'รพ.ข', hospcode: '10670' }];
+    c.activeTab = 'by-dept-kpi';
+    c.deptView = 'hospital';
+    c.deptHosRows = [{ hosname: 'รพ.ก', hospcode: '10669' }, { hosname: 'รพ.ข', hospcode: '10670' }];
     c.onSearchChange('10670');
-    expect(c.viewData.map((r: any) => r.hospcode)).toEqual(['10670']);
-    c.monitorView = 'by-indicator';
+    expect(c.deptHosViewData.map((r: any) => r.hospcode)).toEqual(['10670']);
+    c.deptView = 'indicator';
     expect(c.searchQuery).toBe('');
-
-    c.activeTab = 'by-dept';
-    c.deptSummaryData = [{ dept_name: 'กลุ่มงาน NCD' }, { dept_name: 'กลุ่มงานประกัน' }];
-    c.onSearchChange('ncd');
-    expect(c.deptViewData).toEqual([{ dept_name: 'กลุ่มงาน NCD' }]);
-  });
+    c.deptIndRows = [{ kpi_indicators_name: 'เบาหวาน', dept_name: 'NCD' }, { kpi_indicators_name: 'จมน้ำ', dept_name: 'EMS' }];
+    c.onSearchChange('ems');
+    expect(c.deptIndViewData.map((r: any) => r.kpi_indicators_name)).toEqual(['จมน้ำ']);
+    c.deptView = 'dept';
+    expect(c.searchQuery).toBe('');
+});
 });
 
 describe('สรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569)', () => {
@@ -110,7 +109,7 @@ describe('สรุปข้อมูลตัวชี้วัดของก�
     expect(rows.length).toBe(3);
     expect(rows[0]['กลุ่มงาน']).toBe('กลุ่มงานควบคุมโรค');
     expect(rows[2]).toEqual(expect.objectContaining({ kpi_indicators_name: 'ร้อยละการเบิกจ่าย', 'ร้อยละ (ผลงาน ÷ เป้าหมาย)': 50, 'หน่วยบริการที่ต้องกรอก': 2, 'หน่วยบริการที่บันทึกแล้ว': 1 }));
-    expect(REPORT_TAB_LABELS['by-dept-kpi']).toBe('สรุปข้อมูลตัวชี้วัดของกลุ่มงาน');
+    expect(REPORT_TAB_LABELS['by-dept-kpi']).toBe('กลุ่มงานและสถานะการบันทึก');
   });
   it('โหลดแถบ: เรียก /report/by-dept-kpi + แสดงกลุ่มงาน + คลิกแถวขยายรายตัวชี้วัด', async () => {
     localStorage.setItem('kpi_user', JSON.stringify({ role: 'user_ssj' }));
@@ -175,11 +174,88 @@ describe('สรุปข้อมูลตัวชี้วัดของก�
   });
 });
 
+// 29 พ.ย. 2569 — รวมแถบสรุปตัวชี้วัดของกลุ่มงาน + สรุปรายกลุ่มงาน + สถานะการบันทึก เป็นแถบเดียว 3 มุมมอง
+describe('กลุ่มงานและสถานะการบันทึก (รวม 3 แถบ)', () => {
+  const groups = [
+    { dept_id: 1, dept_name: 'ควบคุมโรค', indicators: [
+      { indicator_id: 11, kpi_indicators_name: 'ข', main_indicator_name: 'NCD', hospital_count: 4, recorded_hospitals: 1, target_value: 10, total_actual: 5, achievement_pct: 50 },
+      { indicator_id: 12, kpi_indicators_name: 'ก', main_indicator_name: 'NCD', hospital_count: 2, recorded_hospitals: 2 },
+    ] },
+    { dept_id: 2, dept_name: 'ประกัน', indicators: [{ indicator_id: 21, kpi_indicators_name: 'ค', hospital_count: 3, recorded_hospitals: 0 }] },
+    { dept_id: 3, dept_name: 'ว่าง', indicators: [], no_pairs: true },
+  ];
+  it('flattenDeptKpi: ตัวชี้วัดทุกกลุ่มงาน + ยังไม่บันทึก + %บันทึก เรียงมาก → น้อย', () => {
+    const r = flattenDeptKpi(groups);
+    expect(r.map(x => x.indicator_id)).toEqual([12, 11, 21]);
+    expect(r[1]).toEqual(expect.objectContaining({ dept_name: 'ควบคุมโรค', missing_hospitals: 3, recording_pct: 25 }));
+    expect(r[2].recording_pct).toBe(0);
+  });
+  it('recordingCounts: ครบ/บางส่วน/ยังไม่บันทึก + ร้อยละรวม = บันทึกรวม ÷ ต้องกรอกรวม (ไม่ใช่ค่าเฉลี่ย)', () => {
+    const s = recordingCounts(flattenDeptKpi(groups), 'hospital_count', 'recorded_hospitals');
+    expect(s).toEqual({ count: 3, full: 1, partial: 1, none: 1, total: 9, recorded: 3, pct: 33.33 });
+  });
+  it('hospitalRecordingRows: จาก /report/by-hospital — ค้าง = ต้องกรอก − บันทึกแล้ว เรียงค้างมากสุดก่อน', () => {
+    const r = hospitalRecordingRows([
+      { hospcode: '1', indicator_count: 4, recorded_indicators: 4 },
+      { hospcode: '2', indicator_count: 4, recorded_indicators: 1 },
+    ]);
+    expect(r.map(x => x.hospcode)).toEqual(['2', '1']);
+    expect(r[0]).toEqual(expect.objectContaining({ total_indicators: 4, missing_indicators: 3, recording_pct: 25 }));
+  });
+  it('Excel รายตัวชี้วัด/รายหน่วยบริการ มีคอลัมน์การบันทึกครบ', () => {
+    expect(deptIndicatorExcelRows(flattenDeptKpi(groups))[1]).toEqual(expect.objectContaining({ kpi_indicators_name: 'ข', 'หน่วยบริการที่ยังไม่บันทึก': 3, 'ร้อยละการบันทึก': 25 }));
+    expect(deptHospitalExcelRows(hospitalRecordingRows([{ hospcode: '9', hosname: 'รพ.', indicator_count: 2, recorded_indicators: 1 }]))[0]).toEqual(expect.objectContaining({ 'ค้างบันทึก': 1, 'ร้อยละการบันทึก': 50 }));
+  });
+  it('หน้าจอ: แถบเดียว 3 มุมมอง ทุกสิทธิ์ — ไม่มีแถบสถานะการบันทึก/สรุปรายกลุ่มงานแยก, รายหน่วยบริการโหลด /report/by-hospital เมื่อเปิด, คลิกจำนวน = รายชื่อหน่วยบริการ', async () => {
+    localStorage.setItem('kpi_user', JSON.stringify({ role: 'admin_cup' }));
+    await TestBed.configureTestingModule({ imports: [ReportComponent], providers: testProviders }).compileComponents();
+    const f = TestBed.createComponent(ReportComponent);
+    const http = TestBed.inject(HttpTestingController);
+    const c = f.componentInstance;
+    f.detectChanges();
+    for (let k = 0; k < 4; k++) http.match(r => !r.url.includes('/report/by-dept-kpi')).forEach(r => r.flush({ success: true, data: [] }));
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('สรุปรายกลุ่มงาน');
+    expect([...el.querySelectorAll('button')].some(b => b.textContent?.trim() === 'สถานะการบันทึก')).toBe(false);
+    c.selectedYear = '2570';
+    c.switchTab('by-dept-kpi');
+    http.expectOne(r => r.url.includes('/report/by-dept-kpi')).flush({ success: true, summary: { total_depts: 3 }, data: groups });
+    (c as any).cdr.markForCheck(); f.detectChanges();
+    expect(el.querySelector('#dept-ind-status')?.textContent).toContain('บันทึกครบทุกแห่ง 1 · บางแห่ง 1 · ยังไม่มีผู้บันทึก 1');
+    expect(el.querySelectorAll('#dept-view-switch button').length).toBe(3);
+
+    (el.querySelector('#dept-view-switch [data-view="indicator"]') as HTMLElement).click();
+    (c as any).cdr.markForCheck(); f.detectChanges();
+    expect(el.querySelectorAll('#dept-ind-table tr[data-ind]').length).toBe(3);
+    const miss = el.querySelector('#dept-ind-table tr[data-ind="11"] [data-hos-filter="missing"]') as HTMLButtonElement;
+    expect(miss.textContent?.trim()).toBe('3');
+    miss.click();
+    const hreq = http.expectOne(r => r.url.includes('/report/by-dept-summary/hospitals'));
+    expect(hreq.request.urlWithParams).toContain('filter=missing');
+    expect(hreq.request.urlWithParams).toContain('indicator_id=11');
+    hreq.flush({ success: true, data: [{ hospcode: '10669', hosname: 'รพ.ก' }] });
+    (c as any).cdr.markForCheck(); f.detectChanges();
+    expect(el.querySelector('#dept-hosp-chips')?.textContent).toContain('รพ.ก');
+
+    (el.querySelector('#dept-view-switch [data-view="hospital"]') as HTMLElement).click();
+    const hos = http.expectOne(r => r.url.includes('/report/by-hospital'));
+    expect(hos.request.urlWithParams).toContain('year_bh=2570');
+    hos.flush({ success: true, data: [{ hospcode: '1', hosname: 'รพ.ครบ', indicator_count: 2, recorded_indicators: 2 }, { hospcode: '2', hosname: 'รพ.ค้าง', indicator_count: 2, recorded_indicators: 0 }] });
+    (c as any).cdr.markForCheck(); f.detectChanges();
+    const hrows = el.querySelectorAll('#dept-hos-table tr[data-hos]');
+    expect([...hrows].map(r => r.getAttribute('data-hos'))).toEqual(['2', '1']);
+    expect(el.querySelector('#dept-hos-stats')?.textContent).toContain('ร้อยละการบันทึก 50%');
+    // สลับกลับมาโดยตัวกรองไม่เปลี่ยน = ไม่โหลดซ้ำ
+    c.switchDeptView('dept'); c.switchDeptView('hospital');
+    http.expectNone(r => r.url.includes('/report/by-hospital'));
+    localStorage.removeItem('kpi_user');
+  });
+});
+
 describe('ตัวกรองรายงานสรุปผล ทุกแถบ (28 พ.ย. 2569)', () => {
   const TABS: [string, string][] = [
     ['by-indicator', '/report/by-indicator'], ['by-hospital', '/report/by-hospital'], ['by-district', '/report/by-district'],
-    ['by-year', '/report/by-year'], ['by-dept-kpi', '/report/by-dept-kpi'], ['recording-status', '/report/recording-status'],
-    ['by-dept', '/report/by-dept-summary'],
+    ['by-year', '/report/by-year'], ['by-dept-kpi', '/report/by-dept-kpi'],
   ];
   const FILTERS: [string, string, string][] = [   // [id ช่อง, ค่า, พารามิเตอร์]
     ['#report-dept', '5', 'dept_id'], ['#report-zone', '2', 'zone'], ['#report-district', '3002', 'distid'],

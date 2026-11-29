@@ -255,6 +255,13 @@ async function reportByHospitalRows(user, query = {}) {
         ORDER BY achievement_pct DESC, MAX(s.distname), MAX(s.hosname)
     `;
     const [rows] = await db.query(sql, [...src.params, ...params]);
+    // ชื่อประเภทหน่วยบริการ (มุมมองรายหน่วยบริการของแถบกลุ่มงานและสถานะการบันทึก — 29 พ.ย. 2569) ดึงแยก: chostype คนละ collation
+    const types = [...new Set(rows.map(r => r.hostype).filter(Boolean))];
+    if (types.length) {
+        const [tn] = await db.query('SELECT hostypecode, hostypename FROM chostype WHERE hostypecode IN (?)', [types]);
+        const m = new Map(tn.map(t => [String(t.hostypecode), t.hostypename]));
+        rows.forEach(r => { r.hostypename = m.get(String(r.hostype)) || null; });
+    }
     return rows;
 }
 apiRouter.get('/report/by-hospital', authenticateToken, async (req, res) => {
@@ -964,50 +971,22 @@ apiRouter.get('/report/recording-missing/by-hospital/:hospcode', authenticateTok
             return res.status(400).json({ success: false, message: 'ต้องระบุปีงบประมาณ + hospcode' });
         }
 
-        let whereClauses = ['r.year_bh = ?', 'r.hospcode = ?', 'i.is_active = 1'];
-        let params = [year_bh, hospcode];
-
-        // Role-based scope — ผู้ใช้ที่ไม่ใช่ super_admin/admin_ssj ต้องดูเฉพาะ hospcode ตัวเอง
-        if (user.role === 'super_admin') {
-            // ผ่าน
-        } else if (ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT.includes(user.role)) {
-            if (user.deptId != null) { whereClauses.push('i.dept_id IN (?)'); params.push(deptIdsOf(user)); }
-        } else if (['admin_hos', 'admin_sso', 'user_hos', 'user_sso'].includes(user.role)) {
-            if (user.hospcode && user.hospcode !== hospcode) {
-                return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูหน่วยบริการอื่น' });
-            }
-        } else if (['admin_cup', 'user_cup'].includes(user.role)) {
-            const distid_auto = await getDistrictId(user.hospcode);
-            if (distid_auto) { whereClauses.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE distid = ?)'); params.push(distid_auto); }
-            if (user.role === 'user_cup' && user.deptId != null) { whereClauses.push('i.dept_id IN (?)'); params.push(deptIdsOf(user)); }
-        }
-        if (dept_id) { whereClauses.push('i.dept_id = ?'); params.push(dept_id); }
-        addItypeFilter(whereClauses, 'r.indicator_id', req.query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
-
-        const whereStr = 'WHERE ' + whereClauses.join(' AND ');
-
-        const sql = `
-            SELECT
-                i.id AS indicator_id,
-                i.kpi_indicators_name,
-                i.criterion,
-                i.target_condition,
-                i.result_formula,
-                mi.main_indicator_name,
-                d.dept_name,
-                r.target_value,
-                MAX(CASE WHEN NULLIF(TRIM(r.actual_value), '') IS NOT NULL THEN 1 ELSE 0 END) AS has_recorded
-            FROM kpi_results r
-            JOIN kpi_indicators i ON i.id = r.indicator_id
-            LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
-            LEFT JOIN departments d ON d.id = i.dept_id
-            ${whereStr}
-            GROUP BY i.id, r.target_value
-            HAVING has_recorded = 0
-            ORDER BY mi.main_indicator_name, i.kpi_indicators_name
-            LIMIT 500
-        `;
-        const [rows] = await db.query(sql, params);
+        // 29 พ.ย. 2569 (รวมแถบกลุ่มงานและสถานะการบันทึก): ขอบเขต = chartScopeClauses ตัวเดียวกับรายงานทุกแถบ (เดิม role 'user'/ROLE อื่นไม่ถูกจำกัด)
+        //   + "บันทึกแล้ว" = RECORDED ของ reportPairsSql (รวมผลงานข้อย่อย/กรอกเอง) ให้ตรงกับจำนวนในตารางรายหน่วยบริการ
+        const scope = await chartScopeClauses(user);
+        const where = [...scope.c, 's.hospcode = ?'], params = [...scope.p, hospcode];
+        if (dept_id) { where.push('s.dept_id = ?'); params.push(dept_id); }
+        addItypeFilter(where, 's.indicator_id', req.query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+        const src = reportPairsSql(year_bh);
+        const [rows] = await db.query(`
+            SELECT s.indicator_id, MAX(s.kpi_indicators_name) AS kpi_indicators_name, MAX(i.criterion) AS criterion, MAX(i.target_condition) AS target_condition,
+                   MAX(i.result_formula) AS result_formula, MAX(s.main_indicator_name) AS main_indicator_name, MAX(s.dept_name) AS dept_name, MAX(s.target_value) AS target_value
+            FROM ${src.sql} s JOIN kpi_indicators i ON i.id = s.indicator_id
+            WHERE ${where.join(' AND ')}
+            GROUP BY s.indicator_id
+            HAVING MAX(${RECORDED}) = 0
+            ORDER BY MAX(s.main_indicator_name), MAX(s.kpi_indicators_name)
+            LIMIT 500`, [...src.params, ...params]);
         res.json({ success: true, hospcode, year_bh, data: rows });
     } catch (error) {
         console.error('Report recording-missing/by-hospital error:', error);
@@ -1148,36 +1127,34 @@ apiRouter.get('/report/by-dept-summary/hospitals', authenticateToken, async (req
             const [[ind]] = await db.query('SELECT dept_id FROM kpi_indicators WHERE id = ?', [indicator_id]);
             if (!ind || !deptIdsOf(req.user).map(String).includes(String(ind.dept_id))) return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูตัวชี้วัดของกลุ่มงานอื่น' });
         }
-        let whereClauses = ['r.indicator_id = ?', 'r.year_bh = ?'];
-        let params = [indicator_id, year_bh];
-
-        if (hostype) { whereClauses.push('h.hostype = ?'); params.push(hostype); }
-        if (req.query.distid) { whereClauses.push('h.distid = ?'); params.push(req.query.distid); }
-        addZoneFilter(whereClauses, params, 'r.hospcode', req.query.zone, 'hos');
+        // 29 พ.ย. 2569 (รวมแถบกลุ่มงานและสถานะการบันทึก — เปิดทุกสิทธิ์): ขอบเขตหน่วยบริการตาม role (chartScopeClauses — เดิมไม่จำกัด
+        //   admin_cup/admin_hos เห็นหน่วยบริการทั้งจังหวัดของตัวชี้วัด) + "บันทึกแล้ว" = RECORDED ของ reportPairsSql ตรงกับจำนวนในตาราง
+        const scope = await chartScopeClauses(req.user);
+        const where = [...scope.c, 's.indicator_id = ?'], params = [...scope.p, indicator_id];
+        if (hostype) { where.push('s.hostype = ?'); params.push(hostype); }
+        if (req.query.distid) { where.push('s.distid = ?'); params.push(req.query.distid); }
+        addZoneFilter(where, params, 's.distid', req.query.zone);
 
         let having = '';
         if (filter === 'recorded') having = 'HAVING has_recorded = 1';
         else if (filter === 'missing') having = 'HAVING has_recorded = 0';
-
-        const sql = `
-            SELECT
-                r.hospcode,
-                MAX(COALESCE(h.hosname, r.hospcode)) AS hosname,
-                MAX(h.hostype) AS hostype,
-                MAX(ct.hostypename) AS hostypename,
-                MAX(cd.distname) AS distname,
-                MAX(CASE WHEN NULLIF(TRIM(r.actual_value), '') IS NOT NULL THEN 1 ELSE 0 END) AS has_recorded
-            FROM kpi_results r
-            LEFT JOIN chospital h ON h.hoscode = r.hospcode
-            LEFT JOIN co_district cd ON cd.distid = h.distid
-            LEFT JOIN chostype ct ON ct.hostypecode = h.hostype
-            WHERE ${whereClauses.join(' AND ')}
-            GROUP BY r.hospcode
+        const src = reportPairsSql(year_bh);
+        const [rows] = await db.query(`
+            SELECT s.hospcode, MAX(COALESCE(s.hosname, s.hospcode)) AS hosname, MAX(s.hostype) AS hostype, MAX(s.distname) AS distname,
+                   MAX(${RECORDED}) AS has_recorded
+            FROM ${src.sql} s JOIN kpi_indicators i ON i.id = s.indicator_id
+            WHERE ${where.join(' AND ')}
+            GROUP BY s.hospcode
             ${having}
-            ORDER BY cd.distname, h.hosname
-            LIMIT 500
-        `;
-        const [rows] = await db.query(sql, params);
+            ORDER BY MAX(s.distname), MAX(s.hosname)
+            LIMIT 500`, [...src.params, ...params]);
+        // ชื่อประเภทหน่วยบริการดึงแยก (chostype คนละ collation — ไม่ JOIN กับ UNION)
+        const types = [...new Set(rows.map(r => r.hostype).filter(Boolean))];
+        if (types.length) {
+            const [tn] = await db.query('SELECT hostypecode, hostypename FROM chostype WHERE hostypecode IN (?)', [types]);
+            const m = new Map(tn.map(t => [String(t.hostypecode), t.hostypename]));
+            rows.forEach(r => { r.hostypename = m.get(String(r.hostype)) || null; });
+        }
         res.json({ success: true, data: rows });
     } catch (error) {
         console.error('Report by-dept-summary/hospitals error:', error);

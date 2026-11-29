@@ -20,19 +20,22 @@ import { deptIndicatorNote, deptEmptyReason } from '../shared/dept-note';
 /** ชื่อแถบรายงานสรุปผลสำหรับหัวข้อแผง AI */
 export const REPORT_TAB_LABELS: Record<string, string> = {
   'by-indicator': 'รายตัวชี้วัด', 'by-hospital': 'รายหน่วยบริการ', 'by-district': 'รายอำเภอ', 'by-year': 'รายปีงบประมาณ',
-  'recording-status': 'สถานะการบันทึก', 'by-dept': 'สรุปรายกลุ่มงาน', 'by-dept-kpi': 'สรุปข้อมูลตัวชี้วัดของกลุ่มงาน',
+  'by-dept-kpi': 'กลุ่มงานและสถานะการบันทึก',
 };
 
-/** ช่องที่ค้นหาในแต่ละแถบ (23 พ.ย. 2569) — key = แถบ หรือ 'recording-status:<มุมมอง>' */
+/** มุมมองของแถบกลุ่มงานและสถานะการบันทึก (29 พ.ย. 2569 — รวมแถบสรุปตัวชี้วัดของกลุ่มงาน + สรุปรายกลุ่มงาน + สถานะการบันทึก) */
+export type DeptView = 'dept' | 'indicator' | 'hospital';
+export const DEPT_VIEW_LABELS: Record<DeptView, string> = { dept: 'รายกลุ่มงาน', indicator: 'รายตัวชี้วัด', hospital: 'รายหน่วยบริการ' };
+
+/** ช่องที่ค้นหาในแต่ละแถบ (23 พ.ย. 2569) — key = แถบ หรือ 'by-dept-kpi:<มุมมอง>' */
 export const REPORT_SEARCH_FIELDS: Record<string, string[]> = {
   'by-indicator': ['kpi_indicators_name', 'main_indicator_name', 'dept_name'],
   'by-hospital': ['hosname', 'hospcode', 'distname', 'hostypename'],
   'by-district': ['distname', 'distid'],
   'by-year': ['year_bh'],
-  'recording-status:by-indicator': ['kpi_indicators_name', 'main_indicator_name', 'dept_name'],
-  'recording-status:by-hospital': ['hosname', 'hospcode', 'distname', 'hostypename'],
-  'by-dept': ['dept_name', 'dept_code'],
   'by-dept-kpi': ['dept_name'],   // ค้นจริงด้วย filterDeptKpiGroups (รวมชื่อตัวชี้วัด/หมวดหมู่หลัก)
+  'by-dept-kpi:indicator': ['kpi_indicators_name', 'main_indicator_name', 'dept_name'],
+  'by-dept-kpi:hospital': ['hosname', 'hospcode', 'distname', 'hostypename'],
 };
 
 export const REPORT_SEARCH_PLACEHOLDER: Record<string, string> = {
@@ -40,11 +43,47 @@ export const REPORT_SEARCH_PLACEHOLDER: Record<string, string> = {
   'by-hospital': 'ค้นหาชื่อหรือรหัสหน่วยบริการ / อำเภอ',
   'by-district': 'ค้นหาชื่ออำเภอ',
   'by-year': 'ค้นหาปีงบประมาณ',
-  'recording-status:by-indicator': 'ค้นหาชื่อตัวชี้วัด / หมวดหมู่หลัก / กลุ่มงาน',
-  'recording-status:by-hospital': 'ค้นหาชื่อหรือรหัสหน่วยบริการ / อำเภอ / ประเภท',
-  'by-dept': 'ค้นหาชื่อกลุ่มงาน',
   'by-dept-kpi': 'ค้นหาชื่อกลุ่มงาน / ชื่อตัวชี้วัด / หมวดหมู่หลัก',
+  'by-dept-kpi:indicator': 'ค้นหาชื่อตัวชี้วัด / หมวดหมู่หลัก / กลุ่มงาน',
+  'by-dept-kpi:hospital': 'ค้นหาชื่อหรือรหัสหน่วยบริการ / อำเภอ / ประเภท',
 };
+
+const pctOf = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 10000) / 100 : 0);
+
+/** มุมมองรายตัวชี้วัด = ตัวชี้วัดของทุกกลุ่มงาน (ชุดเดียวกับรายกลุ่มงาน — ไม่เรียก API แยก) เรียง %บันทึกมาก → น้อย */
+export function flattenDeptKpi(groups: any[]): any[] {
+  const out: any[] = [];
+  for (const g of groups || []) {
+    for (const r of g.indicators || []) {
+      const total = Number(r.hospital_count) || 0, rec = Number(r.recorded_hospitals) || 0;
+      out.push({ ...r, dept_name: r.dept_name || g.dept_name, dept_id: r.dept_id ?? g.dept_id,
+        missing_hospitals: Math.max(0, total - rec), recording_pct: pctOf(rec, total) });
+    }
+  }
+  return out.sort((a, b) => b.recording_pct - a.recording_pct
+    || String(a.main_indicator_name || '').localeCompare(String(b.main_indicator_name || ''), 'th')
+    || String(a.kpi_indicators_name || '').localeCompare(String(b.kpi_indicators_name || ''), 'th'));
+}
+
+/** มุมมองรายหน่วยบริการ (จาก /report/by-hospital) — ตัวชี้วัดที่ต้องกรอก/บันทึกแล้ว/ค้าง เรียงค้างมากสุดก่อน */
+export function hospitalRecordingRows(rows: any[]): any[] {
+  return (rows || []).map(r => {
+    const total = Number(r.indicator_count) || 0, rec = Number(r.recorded_indicators) || 0;
+    return { ...r, total_indicators: total, recorded_indicators: rec, missing_indicators: Math.max(0, total - rec), recording_pct: pctOf(rec, total) };
+  }).sort((a, b) => a.recording_pct - b.recording_pct || String(a.hospcode).localeCompare(String(b.hospcode)));
+}
+
+/** นับรายการตามสถานะการบันทึก — ครบ 100% / บางส่วน / ยังไม่บันทึก + ร้อยละรวม (บันทึกรวม ÷ ต้องกรอกรวม) */
+export function recordingCounts(rows: any[], totalKey: string, recKey: string) {
+  let full = 0, partial = 0, none = 0, total = 0, rec = 0;
+  for (const r of rows || []) {
+    const t = Number(r[totalKey]) || 0, n = Number(r[recKey]) || 0;
+    if (t <= 0) continue;
+    total += t; rec += n;
+    if (n >= t) full++; else if (n > 0) partial++; else none++;
+  }
+  return { count: full + partial + none, full, partial, none, total, recorded: rec, pct: pctOf(rec, total) };
+}
 
 /** ค้นหาในแถบสรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569) — ทุกคำต้องพบในชื่อกลุ่มงาน + ชื่อตัวชี้วัด/หมวดหมู่หลัก/table_process
  *  ชื่อกลุ่มงานตรงทุกคำ = คงตัวชี้วัดทั้งหมด | ไม่งั้นคงเฉพาะตัวชี้วัดที่ตรง (กลุ่มงานที่ไม่เหลือตัวชี้วัด = ตัดออก) — ไม่มีคำค้น = คืน array เดิม */
@@ -94,6 +133,26 @@ export function deptKpiExcelRows(groups: any[]): any[] {
     }
   }
   return rows;
+}
+
+/** Excel มุมมองรายตัวชี้วัด (แถบกลุ่มงานและสถานะการบันทึก) */
+export function deptIndicatorExcelRows(rows: any[]): any[] {
+  return (rows || []).map(r => ({
+    กลุ่มงาน: r.dept_name || '', หมวดหมู่หลัก: r.main_indicator_name || '',
+    indicator_id: r.indicator_id, kpi_indicators_name: r.kpi_indicators_name,
+    เป้าหมายรวม: r.target_value, ผลงานรวม: r.total_actual, 'ร้อยละ (ผลงาน ÷ เป้าหมาย)': r.achievement_pct,
+    'หน่วยบริการที่ต้องกรอก': r.hospital_count, 'หน่วยบริการที่บันทึกแล้ว': r.recorded_hospitals,
+    'หน่วยบริการที่ยังไม่บันทึก': r.missing_hospitals, 'ร้อยละการบันทึก': r.recording_pct,
+  }));
+}
+
+/** Excel มุมมองรายหน่วยบริการ (แถบกลุ่มงานและสถานะการบันทึก) */
+export function deptHospitalExcelRows(rows: any[]): any[] {
+  return (rows || []).map(r => ({
+    รหัสหน่วยบริการ: r.hospcode, หน่วยบริการ: r.hosname || '', อำเภอ: r.distname || '', ประเภท: r.hostypename || '',
+    'ตัวชี้วัดที่ต้องกรอก': r.total_indicators, 'บันทึกแล้ว': r.recorded_indicators, 'ค้างบันทึก': r.missing_indicators,
+    'ร้อยละการบันทึก': r.recording_pct,
+  }));
 }
 
 /** กรองแถวรายงานด้วยคำค้น — ทุกคำ (คั่นด้วยช่องว่าง) ต้องพบในช่องของแถบนั้น ไม่สนตัวพิมพ์ — ไม่มีคำค้น = คืน array เดิม */
@@ -152,10 +211,9 @@ export class ReportComponent implements OnInit {
   reportData: any[] = [];
   /** แถวที่แสดงในตาราง (กรองด้วยคำค้นของแถบ) — คำนวณใน applySearch() ไม่ใช่ getter */
   viewData: any[] = [];
-  deptViewData: any[] = [];
   /** คำค้นแยกตามแถบ (สลับแถบแล้วกลับมา คำค้นเดิมยังอยู่) */
   searchByTab: Record<string, string> = {};
-  get searchKey(): string { return this.activeTab === 'recording-status' ? 'recording-status:' + this.monitorView : this.activeTab; }
+  get searchKey(): string { return this.activeTab === 'by-dept-kpi' && this.deptView !== 'dept' ? 'by-dept-kpi:' + this.deptView : this.activeTab; }
   get searchQuery(): string { return this.searchByTab[this.searchKey] || ''; }
   get searchPlaceholder(): string { return REPORT_SEARCH_PLACEHOLDER[this.searchKey] || 'ค้นหา'; }
   onSearchChange(q: string) {
@@ -164,8 +222,49 @@ export class ReportComponent implements OnInit {
   }
   applySearch() {
     this.viewData = filterReportRows(this.reportData, this.searchKey, this.searchQuery);
-    this.deptViewData = filterReportRows(this.deptSummaryData, 'by-dept', this.searchByTab['by-dept'] || '');
     this.deptKpiViewData = filterDeptKpiGroups(this.deptKpiData, this.searchByTab['by-dept-kpi'] || '');
+    this.deptIndViewData = filterReportRows(this.deptIndRows, 'by-dept-kpi:indicator', this.searchByTab['by-dept-kpi:indicator'] || '');
+    this.deptHosViewData = filterReportRows(this.deptHosRows, 'by-dept-kpi:hospital', this.searchByTab['by-dept-kpi:hospital'] || '');
+  }
+
+  // === กลุ่มงานและสถานะการบันทึก (29 พ.ย. 2569 — รวม 3 แถบเดิม) — มุมมองรายกลุ่มงาน / รายตัวชี้วัด / รายหน่วยบริการ ===
+  deptView: DeptView = 'dept';
+  readonly deptViewLabels = DEPT_VIEW_LABELS;
+  readonly deptViews: DeptView[] = ['dept', 'indicator', 'hospital'];
+  deptIndRows: any[] = [];
+  deptIndViewData: any[] = [];
+  deptHosRows: any[] = [];
+  deptHosViewData: any[] = [];
+  deptHosLoading = false;
+  /** คีย์ตัวกรองของข้อมูลรายหน่วยบริการที่โหลดแล้ว (โหลดเมื่อเปิดมุมมองนี้ — ตัวกรองเปลี่ยน = โหลดใหม่) */
+  private deptHosKey = '';
+  indStats = recordingCounts([], 'hospital_count', 'recorded_hospitals');
+  hosStats = recordingCounts([], 'total_indicators', 'recorded_indicators');
+  switchDeptView(v: DeptView) {
+    this.deptView = v;
+    this.selectedIndForHospDrilldown = null;
+    this.hospDrilldownData = [];
+    if (v === 'hospital') this.loadDeptHospitals(this.currentParams());
+    this.refreshAiParams();
+    this.applySearch();
+  }
+  private loadDeptHospitals(params: any) {
+    if (!params.year_bh) { this.deptHosRows = []; this.hosStats = recordingCounts([], 'total_indicators', 'recorded_indicators'); this.applySearch(); return; }
+    const key = JSON.stringify(params);
+    if (key === this.deptHosKey && !this.deptHosLoading) return;
+    this.deptHosKey = key;
+    this.deptHosLoading = true;
+    this.authService.getReportByHospital(params).subscribe({
+      next: (res: any) => {
+        if (key !== this.deptHosKey) return;   // ตัวกรองเปลี่ยนระหว่างโหลด
+        this.deptHosLoading = false;
+        this.deptHosRows = res?.success ? hospitalRecordingRows(res.data || []) : [];
+        this.hosStats = recordingCounts(this.deptHosRows, 'total_indicators', 'recorded_indicators');
+        this.applySearch();
+        this.cdr.detectChanges();
+      },
+      error: () => { this.deptHosLoading = false; this.deptHosKey = ''; this.cdr.detectChanges(); }
+    });
   }
 
   // === สรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569) — ทุก role ตามขอบเขตเดียวกับแถบรายข้อตัวชี้วัด ===
@@ -201,31 +300,14 @@ export class ReportComponent implements OnInit {
     totalActual: 0
   };
 
-  // === Recording-Status Monitor (admin_ssj + super_admin) ===
-  monitorView: 'by-indicator' | 'by-hospital' = 'by-indicator';
-  recordingSummary: any = {
-    total_indicators: 0,
-    total_hospitals: 0,
-    fully_recorded: 0,
-    partially_recorded: 0,
-    not_recorded: 0,
-    avg_recording_pct: 0
-  };
-
-  // === Dept Summary (admin_ssj + super_admin) ===
-  deptSummaryData: any[] = [];
-  deptSummarySummary: any = { total_depts: 0, fully_covered: 0, not_entered: 0, avg_coverage_pct: 0 };
-  deptDrilldownData: any[] = [];
-  deptDrilldownLoading: boolean = false;
-  selectedDeptForDrilldown: any = null;
-
-  // === Hospital Drill-down (3rd level: indicator → hospitals) ===
+  // === รายชื่อหน่วยบริการที่บันทึกแล้ว/ยังไม่บันทึกของตัวชี้วัด (คลิกจำนวนในแถวตัวชี้วัด) ===
   selectedIndForHospDrilldown: { ind: any, filter: 'recorded' | 'missing' } | null = null;
   hospDrilldownData: any[] = [];
   hospDrilldownLoading: boolean = false;
-
-  // Toast loading — reference to dismiss when load completes
-  private monitorLoadingToastId: number | null = null;
+  isHospOpen(ind: any, filter?: 'recorded' | 'missing'): boolean {
+    const s = this.selectedIndForHospDrilldown;
+    return !!s && s.ind?.indicator_id === ind?.indicator_id && (!filter || s.filter === filter);
+  }
 
   // Drill-down: ตัวชี้วัดที่ค้างบันทึกของหน่วยบริการที่เลือก
   drilldownHospcode: string = '';
@@ -233,17 +315,6 @@ export class ReportComponent implements OnInit {
   drilldownLoading: boolean = false;
   drilldownData: any[] = [];
   showDrilldown: boolean = false;
-
-  get canSeeMonitor(): boolean {
-    const u = this.authService.getUser();
-    return !!u && (u.role === 'super_admin' || u.role === 'admin_ssj');
-  }
-
-  switchMonitorView(view: 'by-indicator' | 'by-hospital') {
-    this.monitorView = view;
-    this.showMonitorLoadingToast();
-    this.loadReport();
-  }
 
   openDrilldown(item: any) {
     this.drilldownHospcode = item.hospcode;
@@ -318,19 +389,14 @@ export class ReportComponent implements OnInit {
 
   switchTab(tab: string) {
     this.activeTab = tab;
-    if (tab === 'recording-status') {
-      this.showMonitorLoadingToast();
-    }
-    if (tab !== 'by-dept') {
-      this.selectedDeptForDrilldown = null;
-      this.deptDrilldownData = [];
-    }
+    this.selectedIndForHospDrilldown = null;
+    this.hospDrilldownData = [];
     this.loadReport();
   }
 
+  /** รายชื่อหน่วยบริการที่บันทึกแล้ว / ยังไม่บันทึกของตัวชี้วัด — กดซ้ำ = ปิด */
   openHospDrilldown(ind: any, filter: 'recorded' | 'missing') {
-    if (this.selectedIndForHospDrilldown?.ind?.indicator_id === ind.indicator_id
-        && this.selectedIndForHospDrilldown?.filter === filter) {
+    if (this.isHospOpen(ind, filter)) {
       this.selectedIndForHospDrilldown = null;
       this.hospDrilldownData = [];
       return;
@@ -341,7 +407,6 @@ export class ReportComponent implements OnInit {
     const params: any = { year_bh: this.selectedYear, indicator_id: ind.indicator_id, filter };
     if (this.selectedHosType) params.hostype = this.selectedHosType;
     if (this.selectedDistId) params.distid = this.selectedDistId;
-    if (this.selectedItype) params.itype = this.selectedItype;
     if (this.selectedZone) params.zone = this.selectedZone;
     this.authService.getReportByDeptSummaryHospitals(params).subscribe({
       next: (res: any) => {
@@ -353,73 +418,22 @@ export class ReportComponent implements OnInit {
     });
   }
 
-  openDeptDrilldown(dept: any) {
-    // reset hospital drill-down เมื่อเปลี่ยน dept
-    this.selectedIndForHospDrilldown = null;
-    this.hospDrilldownData = [];
-    if (this.selectedDeptForDrilldown?.dept_id === dept.dept_id) {
-      this.selectedDeptForDrilldown = null;
-      this.deptDrilldownData = [];
-      return;
-    }
-    this.selectedDeptForDrilldown = dept;
-    this.deptDrilldownData = [];
-    this.deptDrilldownLoading = true;
-    const params: any = { year_bh: this.selectedYear, dept_id: dept.dept_id };
-    if (this.selectedHosType) params.hostype = this.selectedHosType;
+  /** ตัวกรองปัจจุบัน (ส่งให้ทุกเส้นทางรายงาน) */
+  private currentParams(): any {
+    const params: any = {};
+    if (this.selectedYear) params.year_bh = this.selectedYear;
+    if (this.selectedDeptId) params.dept_id = this.selectedDeptId;
     if (this.selectedDistId) params.distid = this.selectedDistId;
+    if (this.selectedHosType) params.hostype = this.selectedHosType;
     if (this.selectedItype) params.itype = this.selectedItype;
     if (this.selectedZone) params.zone = this.selectedZone;
-    this.authService.getReportByDeptSummaryIndicators(params).subscribe({
-      next: (res: any) => {
-        this.deptDrilldownLoading = false;
-        if (res.success) {
-          this.deptDrilldownData = (res.data || []).map((item: any) => ({
-            ...item,
-            total_hospitals: Number(item.total_hospitals) || 0,
-            recorded_hospitals: Number(item.recorded_hospitals) || 0,
-            missing_hospitals: Number(item.missing_hospitals) || 0,
-            recording_pct: Number(item.recording_pct) || 0,
-          }));
-        }
-        this.cdr.detectChanges();
-      },
-      error: () => { this.deptDrilldownLoading = false; this.cdr.detectChanges(); }
-    });
+    return params;
   }
 
-  closeDeptDrilldown() {
-    this.selectedDeptForDrilldown = null;
-    this.deptDrilldownData = [];
-    this.selectedIndForHospDrilldown = null;
-    this.hospDrilldownData = [];
-  }
-
-  get deptDrilldownEnteredCount(): number {
-    return this.deptDrilldownData.filter(x => x.recorded_hospitals > 0).length;
-  }
-
-  get deptDrilldownNotEnteredCount(): number {
-    return this.deptDrilldownData.filter(x => x.recorded_hospitals === 0).length;
-  }
-
-  /** เปิด loading toast สี theme + เก็บ toastId เพื่อ dismiss ตอนโหลดเสร็จ */
-  private showMonitorLoadingToast() {
-    // ปิด toast เก่าก่อน (ถ้ามี — กัน toast ซ้อนกันตอนกดถี่ๆ)
-    if (this.monitorLoadingToastId != null) {
-      this.toast.dismiss(this.monitorLoadingToastId);
-      this.monitorLoadingToastId = null;
-    }
-    const isByHospital = this.monitorView === 'by-hospital';
-    const themeClass = isByHospital ? 'toast-rose' : 'toast-fuchsia';
-    const icon = isByHospital
-      ? '<i class="fas fa-hospital mr-1"></i>'
-      : '<i class="fas fa-list-ol mr-1"></i>';
-    const message = isByHospital
-      ? 'มุมมองรายหน่วยบริการ (เรียงค้างมากสุดก่อน)'
-      : 'มุมมองรายตัวชี้วัด (เรียง %บันทึกมากสุดก่อน)';
-    const t = this.toast.loading(message, 'กำลังโหลดสถานะการบันทึก', themeClass, icon);
-    if (t) this.monitorLoadingToastId = t.toastId;
+  /** แผง AI: แถบกลุ่มงานและสถานะการบันทึก ใช้สรุปรายกลุ่มงาน (ข้อมูลชุดเดียวกันทุกมุมมอง) */
+  private refreshAiParams() {
+    this.aiTabParams = { ...this.currentParams(), tab: this.activeTab };
+    this.aiTabHeading = 'AI วิเคราะห์และสรุป — ' + (REPORT_TAB_LABELS[this.activeTab] || '');
   }
 
   onFilterChange() {
@@ -438,16 +452,8 @@ export class ReportComponent implements OnInit {
 
   loadReport() {
     this.isLoading = true;
-    const params: any = {};
-    if (this.selectedYear) params.year_bh = this.selectedYear;
-    if (this.selectedDeptId) params.dept_id = this.selectedDeptId;
-    if (this.selectedDistId) params.distid = this.selectedDistId;
-    if (this.selectedHosType) params.hostype = this.selectedHosType;
-    if (this.selectedItype) params.itype = this.selectedItype;
-    if (this.selectedZone) params.zone = this.selectedZone;
-    this.aiTabParams = { ...params, tab: this.activeTab, ...(this.activeTab === 'recording-status' ? { view: this.monitorView } : {}) };
-    const label = REPORT_TAB_LABELS[this.activeTab] || '';
-    this.aiTabHeading = 'AI วิเคราะห์และสรุป — ' + label + (this.activeTab === 'recording-status' ? (this.monitorView === 'by-hospital' ? ' (รายหน่วยบริการ)' : ' (รายตัวชี้วัด)') : '');
+    const params = this.currentParams();
+    this.refreshAiParams();
 
     let observable;
     switch (this.activeTab) {
@@ -455,31 +461,22 @@ export class ReportComponent implements OnInit {
       case 'by-hospital': observable = this.authService.getReportByHospital(params); break;
       case 'by-district': observable = this.authService.getReportByDistrict(params); break;
       case 'by-year': observable = this.authService.getReportByYear(params); break;
-      case 'recording-status':
-        observable = this.monitorView === 'by-hospital'
-          ? this.authService.getReportRecordingStatusByHospital(params)
-          : this.authService.getReportRecordingStatus(params);
-        break;
-      case 'by-dept':
-        if (!this.selectedYear) {
-          this.isLoading = false;
-          this.deptSummaryData = [];
-          this.deptSummarySummary = { total_depts: 0, fully_covered: 0, not_entered: 0, avg_coverage_pct: 0 };
-          this.applySearch();
-          this.cdr.detectChanges();
-          return;
-        }
-        observable = this.authService.getReportByDeptSummary(params);
-        break;
       case 'by-dept-kpi':
         if (!this.selectedYear) {
           this.isLoading = false;
           this.deptKpiData = [];
+          this.deptIndRows = [];
+          this.deptHosRows = [];
+          this.deptHosKey = '';
+          this.indStats = recordingCounts([], 'hospital_count', 'recorded_hospitals');
+          this.hosStats = recordingCounts([], 'total_indicators', 'recorded_indicators');
           this.deptKpiSummary = { total_depts: 0, total_indicators: 0, total_pairs: 0, recorded_pairs: 0, recording_pct: 0, depts_ge_80: 0, depts_lt_50: 0 };
           this.applySearch();
           this.cdr.detectChanges();
           return;
         }
+        if (this.deptView === 'hospital') this.loadDeptHospitals(params);
+        else this.deptHosKey = '';   // ตัวกรองเปลี่ยน — เปิดมุมมองรายหน่วยบริการครั้งถัดไปโหลดใหม่
         observable = this.authService.getReportByDeptKpi(params);
         break;
       default: observable = this.authService.getReportByIndicator(params);
@@ -488,28 +485,8 @@ export class ReportComponent implements OnInit {
     observable.subscribe({
       next: (res: any) => {
         this.isLoading = false;
-        // dismiss monitor loading toast (ถ้ามี) — pace ของ progress bar = pace ของ load จริง
-        if (this.monitorLoadingToastId != null) {
-          this.toast.dismiss(this.monitorLoadingToastId);
-          this.monitorLoadingToastId = null;
-        }
         if (res.success) {
           this.reportData = res.data || [];
-          if (this.activeTab === 'recording-status') {
-            this.recordingSummary = res.summary || this.recordingSummary;
-            this.reportData.forEach((item: any) => {
-              item.recording_pct = Number(item.recording_pct) || 0;
-              item.total_hospitals = Number(item.total_hospitals) || 0;
-              item.recorded_hospitals = Number(item.recorded_hospitals) || 0;
-              item.missing_hospitals = Number(item.missing_hospitals) || 0;
-              item.total_indicators = Number(item.total_indicators) || 0;
-              item.recorded_indicators = Number(item.recorded_indicators) || 0;
-              item.missing_indicators = Number(item.missing_indicators) || 0;
-            });
-            this.applySearch();
-            this.cdr.detectChanges();
-            return;
-          }
           if (this.activeTab === 'by-dept-kpi') {
             this.deptKpiSummary = res.summary || this.deptKpiSummary;
             this.deptKpiData = (res.data || []).map((g: any) => ({
@@ -526,22 +503,8 @@ export class ReportComponent implements OnInit {
               })),
             }));
             this.deptKpiOpen = new Set();
-            this.applySearch();
-            this.cdr.detectChanges();
-            return;
-          }
-          if (this.activeTab === 'by-dept') {
-            this.deptSummarySummary = res.summary || this.deptSummarySummary;
-            this.deptSummaryData = (this.reportData || []).map((item: any) => ({
-              ...item,
-              total_indicators: Number(item.total_indicators) || 0,
-              entered_indicators: Number(item.entered_indicators) || 0,
-              not_entered_indicators: Number(item.not_entered_indicators) || 0,
-              avg_coverage_pct: Number(item.avg_coverage_pct) || 0,
-            }));
-            // reset drill-down เมื่อ reload
-            this.selectedDeptForDrilldown = null;
-            this.deptDrilldownData = [];
+            this.deptIndRows = flattenDeptKpi(this.deptKpiData);
+            this.indStats = recordingCounts(this.deptIndRows, 'hospital_count', 'recorded_hospitals');
             this.selectedIndForHospDrilldown = null;
             this.hospDrilldownData = [];
             this.applySearch();
@@ -574,10 +537,6 @@ export class ReportComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading = false;
-        if (this.monitorLoadingToastId != null) {
-          this.toast.dismiss(this.monitorLoadingToastId);
-          this.monitorLoadingToastId = null;
-        }
         console.error('Report error:', err);
         this.cdr.detectChanges();
       }
@@ -696,20 +655,21 @@ export class ReportComponent implements OnInit {
         'by-hospital': 'รายหน่วยบริการ',
         'by-district': 'รายอำเภอ',
         'by-year': 'รายปีงบประมาณ',
-        'recording-status': 'สถานะการบันทึก',
-        'by-dept': 'สรุปรายกลุ่มงาน',
-        'by-dept-kpi': 'ตัวชี้วัดของกลุ่มงาน'
       };
       // ส่งออกตามที่แสดงในตาราง (มีคำค้น = เฉพาะแถวที่ตรง)
       // + คอลัมน์ table_process ต่อจากชื่อตัวชี้วัด (26 พ.ย. 2569)
       const byId = this.indicatorMeta.meta$.value?.byId;
-      const src = this.activeTab === 'by-dept' ? this.deptViewData
-        : this.activeTab === 'by-dept-kpi' ? deptKpiExcelRows(this.deptKpiViewData) : this.viewData;
+      const isDept = this.activeTab === 'by-dept-kpi';
+      const src = !isDept ? this.viewData
+        : this.deptView === 'indicator' ? deptIndicatorExcelRows(this.deptIndViewData)
+        : this.deptView === 'hospital' ? deptHospitalExcelRows(this.deptHosViewData)
+        : deptKpiExcelRows(this.deptKpiViewData);
+      const sheet = isDept ? 'กลุ่มงาน-' + DEPT_VIEW_LABELS[this.deptView] : (tabNames[this.activeTab] || 'Report');
       const exportData = withTableProcess(src, id => byId?.get(id));
       const ws = XLSX.utils.json_to_sheet(exportData);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, tabNames[this.activeTab] || 'Report');
-      XLSX.writeFile(wb, `KPI_Report_${tabNames[this.activeTab] || this.activeTab}_${this.selectedYear || 'all'}.xlsx`);
+      XLSX.utils.book_append_sheet(wb, ws, sheet.slice(0, 31));
+      XLSX.writeFile(wb, `KPI_Report_${sheet}_${this.selectedYear || 'all'}.xlsx`);
     });
   }
 

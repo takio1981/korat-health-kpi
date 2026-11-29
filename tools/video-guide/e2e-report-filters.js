@@ -16,9 +16,9 @@ const TABS = [
     { label: 'รายหน่วยบริการ', url: '/report/by-hospital', count: '#report-search-count' },
     { label: 'รายอำเภอ', url: '/report/by-district', count: '#report-search-count' },
     { label: 'รายปีงบประมาณ', url: '/report/by-year', count: '#report-search-count', noYear: true },
-    { label: 'สรุปตัวชี้วัดของกลุ่มงาน', url: '/report/by-dept-kpi', count: '#report-dept-kpi-search-count' },
-    { label: 'สถานะการบันทึก', url: '/report/recording-status', count: '#report-search-count' },
-    { label: 'สรุปรายกลุ่มงาน', url: '/report/by-dept-summary', count: '#report-dept-search-count' },
+    // 29 พ.ย. 2569: แถบสรุปตัวชี้วัดของกลุ่มงาน + สรุปรายกลุ่มงาน + สถานะการบันทึก รวมเป็นแถบเดียว 3 มุมมอง
+    { label: 'กลุ่มงานและสถานะการบันทึก › รายกลุ่มงาน', btn: '#tab-by-dept-kpi', url: '/report/by-dept-kpi', count: '#report-dept-kpi-search-count' },
+    { label: 'กลุ่มงานและสถานะการบันทึก › รายหน่วยบริการ', btn: '#tab-by-dept-kpi', view: 'hospital', url: '/report/by-hospital', count: '#report-dept-view-search-count' },
 ];
 const FILTERS = [
     ['#report-year', 'year_bh'], ['#report-dept', 'dept_id'], ['#report-zone', 'zone'], ['#report-district', 'distid'],
@@ -52,10 +52,11 @@ const FILTERS = [
             return m ? Number(m[1]) : null;
         };
         for (const tab of TABS) {
-            const tabBtn = tab.label === 'สรุปตัวชี้วัดของกลุ่มงาน' ? page.locator('#tab-by-dept-kpi') : page.locator(`button:has-text("${tab.label}")`).first();
+            const tabBtn = tab.btn ? page.locator(tab.btn) : page.locator(`button:has-text("${tab.label}")`).first();
             const first = page.waitForResponse(r => r.url().includes(tab.url + '?') || r.url().endsWith(tab.url), { timeout: 30000 }).catch(() => null);
             await tabBtn.click();
             await first; await page.waitForTimeout(800); await closeSwal(page);
+            if (tab.view) { const v = page.waitForResponse(r => r.url().includes(tab.url + '?'), { timeout: 30000 }).catch(() => null); await page.click(`#dept-view-switch [data-view="${tab.view}"]`); await v; await page.waitForTimeout(600); }
             check(`[${tab.label}] ช่องปีงบ ${tab.noYear ? 'ซ่อน' : 'แสดง'}`, (await page.locator('#report-year').count() > 0) === !tab.noYear);
             for (const [sel, param] of FILTERS) {
                 if (sel === '#report-year' && tab.noYear) continue;
@@ -80,7 +81,7 @@ const FILTERS = [
                 await s.selectOption(sel === '#report-year' ? before : '');
                 await back; await page.waitForTimeout(300); await closeSwal(page);
             }
-            await page.screenshot({ path: path.join(OUT, tab.url.split('/').pop() + '.png') });
+            await page.screenshot({ path: path.join(OUT, tab.url.split('/').pop() + (tab.view || '') + '.png') });
         }
         check('ไม่มีข้อผิดพลาดของหน้าจอ', errs.length === 0, errs.slice(0, 2).join(' | '));
         await ctx.close();

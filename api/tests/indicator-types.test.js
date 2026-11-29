@@ -158,6 +158,8 @@ describe('รายงานสรุปผลทุกแถบกรองป�
         for (const id of mine) for (const h of [hA, hB]) {
             await db.query('INSERT INTO kpi_results (indicator_id, year_bh, hospcode, month_bh, target_value, actual_value, status, user_id) VALUES (?,?,?,?,?,?,?,?)',
                 [id, Y, h, 10, '80', h === hA ? '90' : '', 'Pending', sa.id]);
+            // kpi_summary เก็บเฉพาะคู่ที่มีผลงาน (หน้าจริง) — hB ยังไม่บันทึก = ไม่มีแถวสรุป (29 พ.ย. 2569: รายการที่ค้างนับ "บันทึกแล้ว" จากตารางสรุปเหมือนรายงานทุกแถบ)
+            if (h === hB) continue;
             const [[ch]] = await db.query('SELECT hosname, distid, hostype FROM chospital WHERE hoscode = ?', [h]);
             await db.query(`INSERT INTO kpi_summary (indicator_id, year_bh, hospcode, dept_id, dept_name, hosname, distid, distname, hostype, target_value, last_actual, oct)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [id, Y, h, dept, 'test_dept', ch.hosname, ch.distid, 'test_dist', ch.hostype, '80', h === hA ? '90' : '10', h === hA ? '90' : '10']);
