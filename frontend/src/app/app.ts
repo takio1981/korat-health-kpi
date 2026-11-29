@@ -1,10 +1,11 @@
 import { Component, signal, OnInit, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ThemeService } from './services/theme.service';
+import { PullToRefreshComponent } from './shared/pull-to-refresh';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, PullToRefreshComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })

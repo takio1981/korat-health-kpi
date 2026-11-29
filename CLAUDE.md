@@ -1535,6 +1535,9 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - Header: เหมือน sidebar — รวม theme toggle + bell + profile + feedback icon
 - Main: `flex-1 overflow-hidden min-w-0` → `<div h-full w-full overflow-y-auto overflow-x-hidden card-scroll>`
 - **`min-w-0` บน flex chain** สำคัญ — กัน table `min-w-[1600px]` ดันหน้ากว้างเกินจอ
+- **ลากลงเพื่อรีเฟรช (29 พ.ย. 2569):** `html, body { overflow: hidden }` + เลื่อนในกล่องภายใน → เบราว์เซอร์มือถือไม่ทำ pull-to-refresh เอง — `shared/pull-to-refresh.ts` `<app-pull-to-refresh>` ใน app.html
+  (touch listener แบบ passive ทั้งเอกสาร นอก Angular zone, `canStartPull()`: ทุกกล่อง overflow-y ที่ครอบต้อง scrollTop 0, ไม่ใช่ช่องกรอก/`.swal2-container`/ชั้น position fixed/`[data-no-ptr]`/ตัวน้องคิดดี, ไม่ทำงานเมื่อ focusMode$ = โหมดแก้ไข/ลบ) → `location.reload()`
+  — พื้นที่ใหม่ที่ลากลงแล้วไม่ควรรีเฟรช (เช่น canvas วาด) ใส่ `data-no-ptr` | Test: `shared/pull-to-refresh.spec.ts`
 - Mobile menu: `bg-white/85 backdrop-blur-xl` ตรงกลางจอ (top-[84px])
 - Dark mode: ดูหัวข้อ "Dark Mode" ในหมวด 8 (โทน slate-teal ตัวแปร `--dk-*` + กฎสีอัตโนมัติจาก `tailwind.dark-theme.js`)
 
