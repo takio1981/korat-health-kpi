@@ -20,6 +20,7 @@ const { computeForecasts, summarizeByIndicator, summarizeByDistrict } = require(
 const { explainForecast } = require('../services/ai-forecast');
 const { chartScopeClauses } = require('../services/report-scope');
 const { summarizeDeptKpi } = require('../services/report-dept-kpi');
+const { loadDeptRoster } = require('../services/dept-roster');
 const { reportPairsSql, SUM_TARGET, SUM_ACTUAL, RATIO_PCT, RECORDED } = require('../services/report-pairs');
 
 // GET /kpi-summary — ดึงข้อมูลจาก summary table (เร็วมาก ไม่ต้อง JOIN)
@@ -164,7 +165,12 @@ async function reportByIndicatorRows(user, query = {}, opts = {}) {
 
 // รายงานสรุป: สรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569) — แถวรายตัวชี้วัดชุดเดียวกับแถบรายข้อตัวชี้วัด (ไม่จำกัด 500 แถว) จัดกลุ่มตามกลุ่มงาน
 async function deptKpiReport(user, query = {}) {
-    return summarizeDeptKpi(await reportByIndicatorRows(user, query, { noLimit: true }));
+    // ทุกกลุ่มงานในขอบเขต แม้ไม่มีตัวชี้วัด/เป้าหมาย/ผลงาน + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569)
+    const [rows, roster] = await Promise.all([
+        reportByIndicatorRows(user, query, { noLimit: true }),
+        loadDeptRoster(user, { dept_id: query.dept_id, itype: query.itype }),
+    ]);
+    return summarizeDeptKpi(rows, roster);
 }
 apiRouter.get('/report/by-dept-kpi', authenticateToken, async (req, res) => {
     try {
@@ -1082,16 +1088,37 @@ async function deptSummaryReport(user, query = {}) {
         GROUP BY d.id, d.dept_name
         ORDER BY d.dept_name
     `;
-    const [rows] = await db.query(sql, queryParams);
+    const [[found], roster] = await Promise.all([
+        db.query(sql, queryParams),
+        // ทุกกลุ่มงานในขอบเขต แม้ไม่มีตัวชี้วัด + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569)
+        loadDeptRoster(user, { dept_id, itype: query.itype }, { ownDeptOnly: true }),
+    ]);
+    const rmap = new Map(roster.map(r => [String(r.dept_id), r]));
+    const haveIds = new Set(found.map(r => String(r.dept_id)));
+    const rows = [
+        ...found,
+        ...roster.filter(r => !haveIds.has(String(r.dept_id))).map(r => ({
+            dept_id: r.dept_id, dept_name: r.dept_name, total_indicators: 0, entered_indicators: 0, not_entered_indicators: 0, avg_coverage_pct: 0,
+        })),
+    ].map(r => {
+        const ro = rmap.get(String(r.dept_id));
+        return { ...r, ind_active: ro ? ro.ind_active : null, ind_inactive: ro ? ro.ind_inactive : null, no_indicators: !(Number(r.total_indicators) > 0) };
+    }).sort((a, b) => (a.no_indicators - b.no_indicators) || String(a.dept_name).localeCompare(String(b.dept_name), 'th'));
 
+    // ตัวเลขสรุปนับเฉพาะกลุ่มงานที่มีตัวชี้วัด (กลุ่มงานที่ไม่มีตัวชี้วัดแสดงในตารางแต่ไม่นับเป็น "ยังไม่บันทึก")
+    const withInd = rows.filter(r => !r.no_indicators);
     const totalDepts = rows.length;
-    const fullyCovered = rows.filter(r => Number(r.entered_indicators) === Number(r.total_indicators) && Number(r.total_indicators) > 0).length;
-    const notEntered = rows.filter(r => Number(r.entered_indicators) === 0).length;
-    const avgPct = totalDepts === 0 ? 0 :
-        Math.round(rows.reduce((s, r) => s + Number(r.avg_coverage_pct || 0), 0) / totalDepts * 10) / 10;
+    const fullyCovered = withInd.filter(r => Number(r.entered_indicators) === Number(r.total_indicators)).length;
+    const notEntered = withInd.filter(r => Number(r.entered_indicators) === 0).length;
+    const avgPct = withInd.length === 0 ? 0 :
+        Math.round(withInd.reduce((s, r) => s + Number(r.avg_coverage_pct || 0), 0) / withInd.length * 10) / 10;
 
     return {
-        summary: { total_depts: totalDepts, fully_covered: fullyCovered, not_entered: notEntered, avg_coverage_pct: avgPct },
+        summary: {
+            total_depts: totalDepts, fully_covered: fullyCovered, not_entered: notEntered, avg_coverage_pct: avgPct,
+            depts_with_indicators: withInd.length, depts_no_indicators: totalDepts - withInd.length,
+            ind_active: roster.reduce((s, r) => s + r.ind_active, 0), ind_inactive: roster.reduce((s, r) => s + r.ind_inactive, 0),
+        },
         data: rows
     };
 }

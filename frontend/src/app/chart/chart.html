@@ -186,6 +186,10 @@
 
       <!-- 2. กลุ่มงาน -->
       <h2 id="section-rec-dept" class="text-base font-bold text-gray-700 mb-3 flex items-center gap-2"><span class="w-7 h-7 rounded-lg bg-green-600 text-white text-xs flex items-center justify-center">2</span>การบันทึกผลงานของแต่ละกลุ่มงาน ({{ deptRows.length }})</h2>
+      <p id="rec-dept-roster-note" *ngIf="data?.dept_roster" class="text-xs text-gray-500 -mt-2 mb-3">
+        แสดงทุกกลุ่มงาน {{ data.dept_roster.total | number }} กลุ่มงาน · มีหน่วยบริการต้องกรอก {{ deptWithPairs | number }} · ไม่มีข้อมูล {{ deptRows.length - deptWithPairs | number }}
+        — ตัวชี้วัดเปิดการบันทึก {{ data.dept_roster.ind_active | number }} · ปิดการบันทึก {{ data.dept_roster.ind_inactive | number }} ตัวชี้วัด (กราฟแสดงเฉพาะกลุ่มงานที่มีข้อมูล)
+      </p>
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-4">
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4"><app-apex-box [options]="deptBars"></app-apex-box></div>
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4"><app-apex-box [options]="deptStack"></app-apex-box></div>
@@ -210,8 +214,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let r of deptRows" class="border-t border-gray-100 hover:bg-green-50/40 cursor-pointer" (click)="drillDown('selectedDept', '' + r.gkey)" [attr.data-dept]="r.gname">
-                <td class="px-3 py-2 font-medium text-gray-800">{{ r.gname }}</td>
+              <tr *ngFor="let r of deptRows" class="border-t border-gray-100 hover:bg-green-50/40 cursor-pointer" (click)="drillDown('selectedDept', '' + r.gkey)" [attr.data-dept]="r.gname"
+                  [class.opacity-70]="!(r.pairs > 0)" [attr.data-empty]="r.pairs > 0 ? null : '1'">
+                <td class="px-3 py-2 font-medium text-gray-800">
+                  {{ r.gname }}
+                  <div *ngIf="deptNote(r)" class="text-[10px] font-normal text-gray-500" data-dept-note>{{ deptNote(r) }}</div>
+                  <div *ngIf="!(r.pairs > 0)" class="text-[10px] font-normal text-amber-600"><i class="fas fa-info-circle mr-0.5"></i>{{ deptEmpty(r) }}</div>
+                </td>
                 <td class="px-3 py-2 text-right">{{ r.indicator_count | number }}</td>
                 <td class="px-3 py-2 text-right">{{ r.hospital_count | number }}</td>
                 <td class="px-3 py-2 text-right">{{ r.pairs | number }}</td>

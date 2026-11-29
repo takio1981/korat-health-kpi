@@ -18,6 +18,7 @@ import {
 } from './recording-builders';
 import { ITYPES, itypeInfo } from '../shared/indicator-types';
 import { IndicatorBadgesComponent } from '../shared/indicator-badges';
+import { deptIndicatorNote, deptEmptyReason } from '../shared/dept-note';
 
 type FilterKey = 'selectedYut' | 'selectedMain' | 'selectedDept' | 'selectedIndicator' | 'selectedZone' | 'selectedDistrict' | 'selectedHostype' | 'selectedItype';
 
@@ -154,8 +155,10 @@ export class ChartComponent implements OnInit {
     this.qualityRadial = buildQualityRadial(d.overall);
     this.reviewDonut = buildReviewDonut(d.overall);
     this.hospitalDist = buildHospitalDistribution(d.hospital_distribution);
-    this.deptBars = buildQualityBars(d.by_dept, 'การบันทึกผลงาน แยกตามกลุ่มงาน (เรียงจากบันทึกน้อยสุด)', pick('selectedDept'));
-    this.deptStack = buildRecordStack(d.by_dept, 'จำนวนคู่ที่บันทึกแล้ว / ยังไม่บันทึก แยกตามกลุ่มงาน', pick('selectedDept'));
+    // กราฟแสดงเฉพาะกลุ่มงานที่มีคู่ที่ต้องกรอก — ตารางแสดงครบทุกกลุ่มงาน (29 พ.ย. 2569)
+    const deptWithPairs = ((d.by_dept || []) as RecRow[]).filter(r => r.pairs > 0);
+    this.deptBars = buildQualityBars(deptWithPairs, 'การบันทึกผลงาน แยกตามกลุ่มงาน (เรียงจากบันทึกน้อยสุด)', pick('selectedDept'));
+    this.deptStack = buildRecordStack(deptWithPairs,'จำนวนคู่ที่บันทึกแล้ว / ยังไม่บันทึก แยกตามกลุ่มงาน', pick('selectedDept'));
     this.monthlyChart = buildMonthlyRecording(d.months);
     this.heatDept = buildCompletenessHeatmap(d.heatmap_dept, 'ความครบถ้วนรายเดือน — กลุ่มงาน × เดือน');
     this.districtBars = buildQualityBars(d.by_district, 'การบันทึกผลงาน แยกตามอำเภอ', pick('selectedDistrict'));
@@ -184,7 +187,18 @@ export class ChartComponent implements OnInit {
   sortIndicators(key: string) { this.indicatorSort = this.nextSort(this.indicatorSort, key); this.refreshIndicators(); }
 
   // ===== กลุ่มงาน =====
-  refreshDepts() { if (this.data) this.deptRows = sortRecRows(this.data.by_dept || [], this.deptSort.key, this.deptSort.dir); }
+  /** ทุกกลุ่มงาน (29 พ.ย. 2569) — กลุ่มงานที่ไม่มีคู่ที่ต้องกรอกอยู่ท้ายตารางเสมอ ไม่ว่าเรียงคอลัมน์ใด */
+  refreshDepts() {
+    if (!this.data) return;
+    const all = (this.data.by_dept || []) as RecRow[];
+    this.deptRows = [...sortRecRows(all.filter(r => r.pairs > 0), this.deptSort.key, this.deptSort.dir),
+      ...sortRecRows(all.filter(r => !(r.pairs > 0)), 'gname', 1)];
+    this.deptWithPairs = all.filter(r => r.pairs > 0).length;
+  }
+  deptWithPairs = 0;
+  /** หมายเหตุใต้ชื่อกลุ่มงาน: จำนวนตัวชี้วัดที่เปิด/ปิดการบันทึก */
+  deptNote(r: any): string { return deptIndicatorNote(r); }
+  deptEmpty(r: any): string { return deptEmptyReason(r); }
   sortDepts(key: string) { this.deptSort = this.nextSort(this.deptSort, key); this.refreshDepts(); }
 
   // ===== หน่วยบริการ =====

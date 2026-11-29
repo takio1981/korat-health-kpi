@@ -15,6 +15,7 @@ import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
 import { ITYPES } from '../shared/indicator-types';
 import { withTableProcess, IndicatorMetaService, IndicatorBadgesComponent } from '../shared/indicator-badges';
 import { AiSummaryPanelComponent } from '../shared/ai-summary-panel';
+import { deptIndicatorNote, deptEmptyReason } from '../shared/dept-note';
 
 /** ชื่อแถบรายงานสรุปผลสำหรับหัวข้อแผง AI */
 export const REPORT_TAB_LABELS: Record<string, string> = {
@@ -67,10 +68,20 @@ export function filterDeptKpiGroups(groups: any[], q: string): any[] {
 export function deptKpiExcelRows(groups: any[]): any[] {
   const rows: any[] = [];
   for (const g of groups || []) {
+    const onOff = {
+      'ตัวชี้วัดเปิดการบันทึก': g.ind_active ?? '',
+      'ตัวชี้วัดปิดการบันทึก': g.ind_inactive ?? '',
+    };
+    // กลุ่มงานที่ไม่มีตัวชี้วัดให้กรอก = 1 แถวพร้อมหมายเหตุ (29 พ.ย. 2569 — แสดงทุกกลุ่มงาน)
+    if (!(g.indicators || []).length) {
+      rows.push({ กลุ่มงาน: g.dept_name, 'ร้อยละการบันทึกของกลุ่มงาน': '', ...onOff, หมายเหตุ: deptEmptyReason(g) });
+      continue;
+    }
     for (const r of g.indicators || []) {
       rows.push({
         กลุ่มงาน: g.dept_name,
         'ร้อยละการบันทึกของกลุ่มงาน': g.recording_pct,
+        ...onOff,
         indicator_id: r.indicator_id,
         kpi_indicators_name: r.kpi_indicators_name,
         หมวดหมู่หลัก: r.main_indicator_name || '',
@@ -163,6 +174,9 @@ export class ReportComponent implements OnInit {
   deptKpiSummary: any = { total_depts: 0, total_indicators: 0, total_pairs: 0, recorded_pairs: 0, recording_pct: 0, depts_ge_80: 0, depts_lt_50: 0 };
   /** กลุ่มงานที่ขยายดูรายตัวชี้วัด (key = deptKpiKey) */
   deptKpiOpen = new Set<string>();
+  /** หมายเหตุใต้ชื่อกลุ่มงาน — จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569) */
+  deptNote(g: any): string { return deptIndicatorNote(g); }
+  deptEmpty(g: any): string { return deptEmptyReason(g); }
   deptKpiKey(g: any): string { return g?.dept_id != null ? 'd' + g.dept_id : 'n:' + (g?.dept_name || ''); }
   isDeptKpiOpen(g: any): boolean { return this.deptKpiOpen.has(this.deptKpiKey(g)) || (!!this.searchByTab['by-dept-kpi'] && !!g?._filtered); }
   toggleDeptKpi(g: any) {

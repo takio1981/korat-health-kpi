@@ -142,6 +142,37 @@ describe('สรุปข้อมูลตัวชี้วัดของก�
     expect(el.textContent).toContain('ร้อยละการเบิกจ่าย');                 // ค้นชื่อตัวชี้วัด = ขยายให้เอง
     localStorage.removeItem('kpi_user');
   });
+
+  // 29 พ.ย. 2569 — แสดงทุกกลุ่มงาน + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก
+  it('ทุกกลุ่มงาน: แถวกลุ่มงานที่ไม่มีข้อมูล + หมายเหตุเปิด/ปิด + Excel มีแถวของกลุ่มงานว่าง', async () => {
+    const all = [
+      { ...groups[0], ind_active: 2, ind_inactive: 1, no_pairs: false },
+      { dept_id: 9, dept_name: 'กลุ่มงานว่าง', total_indicators: 0, total_pairs: 0, recorded_pairs: 0, recording_pct: 0, indicators: [], ind_active: 0, ind_inactive: 3, no_pairs: true },
+    ];
+    const rows = deptKpiExcelRows(all);
+    expect(rows.find(r => r['กลุ่มงาน'] === 'กลุ่มงานว่าง')).toEqual(expect.objectContaining({ 'ตัวชี้วัดปิดการบันทึก': 3, หมายเหตุ: 'ตัวชี้วัดทั้งหมดปิดการบันทึก' }));
+    expect(rows[0]).toEqual(expect.objectContaining({ 'ตัวชี้วัดเปิดการบันทึก': 2, 'ตัวชี้วัดปิดการบันทึก': 1 }));
+    localStorage.setItem('kpi_user', JSON.stringify({ role: 'user_ssj' }));
+    await TestBed.configureTestingModule({ imports: [ReportComponent], providers: testProviders }).compileComponents();
+    const f = TestBed.createComponent(ReportComponent);
+    const http = TestBed.inject(HttpTestingController);
+    const c = f.componentInstance;
+    f.detectChanges();
+    for (let k = 0; k < 4; k++) http.match(r => !r.url.includes('/report/by-dept-kpi')).forEach(r => r.flush({ success: true, data: [] }));
+    c.selectedYear = '2570';
+    c.switchTab('by-dept-kpi');
+    http.expectOne(r => r.url.includes('/report/by-dept-kpi')).flush({ success: true, summary: { total_depts: 2, depts_with_pairs: 1, depts_no_pairs: 1, ind_active: 2, ind_inactive: 4 }, data: all });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const trs = el.querySelectorAll('#dept-kpi-table tr[data-dept]');
+    expect(trs.length).toBe(2);
+    expect(trs[0].querySelector('[data-dept-note]')?.textContent).toContain('ตัวชี้วัดเปิดการบันทึก 2 · ปิดการบันทึก 1');
+    expect(trs[1].getAttribute('data-empty')).toBe('1');
+    expect(trs[1].textContent).toContain('ตัวชี้วัดทั้งหมดปิดการบันทึก');
+    expect(trs[1].textContent).toContain('–');
+    expect(el.querySelector('#dept-kpi-roster-note')?.textContent).toContain('ปิดการบันทึก 4');
+    localStorage.removeItem('kpi_user');
+  });
 });
 
 describe('ตัวกรองรายงานสรุปผล ทุกแถบ (28 พ.ย. 2569)', () => {

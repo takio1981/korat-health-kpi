@@ -196,9 +196,9 @@ function byDept(out) {
     const rows = out.data || [];
     const sm = out.summary || {};
     return {
-        has_data: rows.length > 0,
-        overall: { departments: num(sm.total_depts), fully_covered: num(sm.fully_covered), not_entered: num(sm.not_entered), avg_coverage_pct: num(sm.avg_coverage_pct) },
-        departments: rows.map(r => ({
+        has_data: rows.some(r => num(r.total_indicators) > 0),
+        overall: { departments: num(sm.total_depts), departments_without_indicators: num(sm.depts_no_indicators), fully_covered: num(sm.fully_covered), not_entered: num(sm.not_entered), avg_coverage_pct: num(sm.avg_coverage_pct) },
+        departments: rows.filter(r => num(r.total_indicators) > 0).map(r => ({
             name: r.dept_name, indicators: num(r.total_indicators), entered: num(r.entered_indicators),
             not_entered: num(r.not_entered_indicators), coverage_pct: num(r.avg_coverage_pct),
         })).sort((a, b) => b.coverage_pct - a.coverage_pct || a.name.localeCompare(b.name, 'th')),
@@ -216,13 +216,14 @@ function byDeptKpi(out) {
         }
     }
     return {
-        has_data: rows.length > 0,
+        has_data: rows.some(g => num(g.total_pairs) > 0),
         overall: {
             departments: num(sm.total_depts), indicators: num(sm.total_indicators), pairs_total: num(sm.total_pairs), pairs_recorded: num(sm.recorded_pairs),
             recording_pct: num(sm.recording_pct), departments_recording_ge_80: num(sm.depts_ge_80), departments_recording_lt_50: num(sm.depts_lt_50),
+            departments_without_pairs: num(sm.depts_no_pairs),
         },
         department_distribution: distribution(rows.filter(g => num(g.total_pairs) > 0).map(g => num(g.recording_pct))),
-        departments: rows.map(g => ({
+        departments: rows.filter(g => num(g.total_pairs) > 0).map(g => ({
             name: g.dept_name, indicators: num(g.total_indicators), pairs_total: num(g.total_pairs), pairs_recorded: num(g.recorded_pairs), recording_pct: num(g.recording_pct),
             indicators_all_recorded: num(g.indicators_all_recorded), indicators_none_recorded: num(g.indicators_none_recorded), avg_result_pct: num(g.avg_indicator_pct),
         })),

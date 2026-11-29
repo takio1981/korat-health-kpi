@@ -630,7 +630,7 @@
           <div class="bg-gradient-to-br from-cyan-500 to-cyan-700 rounded-2xl p-5 text-white shadow-lg">
             <p class="text-cyan-100 text-xs font-medium mb-1">กลุ่มงาน</p>
             <p class="text-3xl font-bold">{{ deptKpiSummary.total_depts }}</p>
-            <p class="text-cyan-100 text-xs mt-1">ที่มีตัวชี้วัดให้หน่วยบริการกรอกในปีงบ {{ selectedYear || '-' }}</p>
+            <p class="text-cyan-100 text-xs mt-1">มีหน่วยบริการต้องกรอกในปีงบ {{ selectedYear || '-' }}: {{ deptKpiSummary.depts_with_pairs ?? deptKpiSummary.total_depts }} · ไม่มีข้อมูล {{ deptKpiSummary.depts_no_pairs || 0 }}</p>
           </div>
           <div class="bg-gradient-to-br from-green-500 to-green-700 rounded-2xl p-5 text-white shadow-lg">
             <p class="text-green-100 text-xs font-medium mb-1">ตัวชี้วัด</p>
@@ -658,6 +658,7 @@
             <i class="fas fa-layer-group text-cyan-600"></i>
             <span class="font-bold text-gray-700 text-sm">สรุปข้อมูลตัวชี้วัดของกลุ่มงาน</span>
             <span class="text-xs text-gray-400">ปีงบ {{ selectedYear }} · "คู่" = ตัวชี้วัด × หน่วยบริการที่ต้องกรอก (ทั้งที่มีผลงานแล้วและยังไม่มี)</span>
+            <span id="dept-kpi-roster-note" class="basis-full text-xs text-gray-500">แสดงทุกกลุ่มงาน รวมกลุ่มงานที่ยังไม่มีตัวชี้วัด/เป้าหมาย/ผลงาน · ตัวชี้วัดเปิดการบันทึก {{ deptKpiSummary.ind_active || 0 | number }} · ปิดการบันทึก {{ deptKpiSummary.ind_inactive || 0 | number }} ตัวชี้วัด</span>
             <span class="ml-auto flex gap-2 no-print">
               <button id="btn-dept-kpi-expand" type="button" (click)="expandAllDeptKpi(true)" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-50 text-cyan-700 hover:bg-cyan-100"><i class="fas fa-angles-down mr-1"></i>ขยายทั้งหมด</button>
               <button id="btn-dept-kpi-collapse" type="button" (click)="expandAllDeptKpi(false)" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-100 text-gray-600 hover:bg-gray-200"><i class="fas fa-angles-up mr-1"></i>ย่อทั้งหมด</button>
@@ -698,9 +699,14 @@
               <tbody>
                 <ng-container *ngFor="let g of deptKpiViewData; let i = index">
                   <tr (click)="toggleDeptKpi(g)" class="cursor-pointer border-b border-gray-50 hover:bg-cyan-50 transition-colors" [attr.data-dept]="g.dept_name"
+                      [attr.data-empty]="g.no_pairs ? '1' : null" [class.opacity-70]="g.no_pairs"
                       [ngClass]="isDeptKpiOpen(g) ? 'bg-cyan-50 border-l-4 border-l-cyan-500' : ''">
                     <td class="px-3 py-3 text-gray-400 text-xs">{{ i + 1 }}</td>
-                    <td class="px-3 py-3 font-semibold text-gray-800"><div class="min-w-[220px]">{{ g.dept_name }}</div></td>
+                    <td class="px-3 py-3 font-semibold text-gray-800"><div class="min-w-[220px]">
+                      {{ g.dept_name }}
+                      <div *ngIf="deptNote(g)" class="text-[11px] font-normal text-gray-500" data-dept-note>{{ deptNote(g) }}</div>
+                      <div *ngIf="g.no_pairs" class="text-[11px] font-normal text-amber-600"><i class="fas fa-info-circle mr-0.5"></i>{{ deptEmpty(g) }}</div>
+                    </div></td>
                     <td class="px-3 py-3 text-center font-bold text-gray-700">{{ g.total_indicators }}</td>
                     <td class="px-3 py-3 text-center font-bold text-emerald-700">{{ g.indicators_all_recorded }}</td>
                     <td class="px-3 py-3 text-center font-bold text-amber-700">{{ g.indicators_partial }}</td>
@@ -711,7 +717,7 @@
                         <div class="flex-1 bg-gray-100 rounded-full h-2.5 overflow-hidden min-w-[80px]">
                           <div class="h-2.5 rounded-full" [ngClass]="'bg-' + pctTone(g.recording_pct) + '-500'" [style.width.%]="g.recording_pct > 100 ? 100 : g.recording_pct"></div>
                         </div>
-                        <span class="text-xs font-bold w-14 text-right" [ngClass]="'text-' + pctTone(g.recording_pct) + '-600'">{{ g.recording_pct | number:'1.0-2' }}%</span>
+                        <span class="text-xs font-bold w-14 text-right" [ngClass]="g.no_pairs ? 'text-gray-400' : 'text-' + pctTone(g.recording_pct) + '-600'">{{ g.no_pairs ? '–' : ((g.recording_pct | number:'1.0-2') + '%') }}</span>
                       </div>
                     </td>
                     <td class="px-3 py-3 text-right text-gray-700">{{ g.indicators_with_target ? ((g.avg_indicator_pct | number:'1.0-2') + '%') : '-' }}</td>
@@ -749,6 +755,9 @@
                                 {{ r.target_value > 0 ? ((r.achievement_pct | number:'1.0-2') + '%') : 'ไม่มีเป้าหมาย' }}
                               </td>
                             </tr>
+                            <tr *ngIf="!g.indicators?.length" class="border-t border-cyan-100 bg-white/60">
+                              <td colspan="7" class="px-2 py-3 text-center text-gray-400">{{ deptEmpty(g) }}<span *ngIf="deptNote(g) as n"> ({{ n }})</span></td>
+                            </tr>
                           </tbody>
                         </table>
                       </div>
@@ -771,7 +780,7 @@
             <div>
               <p class="text-violet-100 text-xs font-medium mb-1">กลุ่มงานทั้งหมด</p>
               <p class="text-3xl font-bold">{{ deptSummarySummary.total_depts }}</p>
-              <p class="text-violet-200 text-xs mt-1">กลุ่มงาน / ฝ่าย</p>
+              <p class="text-violet-200 text-xs mt-1">มีตัวชี้วัด {{ deptSummarySummary.depts_with_indicators ?? deptSummarySummary.total_depts }} · ยังไม่มีตัวชี้วัด {{ deptSummarySummary.depts_no_indicators || 0 }}</p>
             </div>
             <i class="fas fa-building text-4xl text-violet-300"></i>
           </div>
@@ -781,7 +790,7 @@
             <div>
               <p class="text-emerald-100 text-xs font-medium mb-1">กลุ่มงานที่คีย์ครบทุกตัวชี้วัด</p>
               <p class="text-3xl font-bold">{{ deptSummarySummary.fully_covered }}</p>
-              <p class="text-emerald-200 text-xs mt-1">จาก {{ deptSummarySummary.total_depts }} กลุ่มงาน</p>
+              <p class="text-emerald-200 text-xs mt-1">จาก {{ deptSummarySummary.depts_with_indicators ?? deptSummarySummary.total_depts }} กลุ่มงานที่มีตัวชี้วัด</p>
             </div>
             <i class="fas fa-check-circle text-4xl text-emerald-300"></i>
           </div>
@@ -801,7 +810,7 @@
             <div>
               <p class="text-sky-100 text-xs font-medium mb-1">%ความครอบคลุมเฉลี่ย</p>
               <p class="text-3xl font-bold">{{ deptSummarySummary.avg_coverage_pct | number:'1.0-1' }}%</p>
-              <p class="text-sky-200 text-xs mt-1">เฉลี่ยข้ามทุกกลุ่มงาน</p>
+              <p class="text-sky-200 text-xs mt-1">เฉลี่ยข้ามกลุ่มงานที่มีตัวชี้วัด</p>
             </div>
             <i class="fas fa-chart-pie text-4xl text-sky-300"></i>
           </div>
@@ -827,6 +836,10 @@
           <span class="font-bold text-gray-700 text-sm">สรุปรายกลุ่มงาน</span>
           <span class="text-xs text-gray-400 ml-1">ปีงบ {{ selectedYear || 'ทั้งหมด' }}</span>
           <span class="ml-auto text-xs text-violet-600 font-medium">คลิกแถวเพื่อดูตัวชี้วัดแต่ละตัว</span>
+        </div>
+        <div id="dept-summary-roster-note" class="px-5 py-2 border-b border-gray-100 text-xs text-gray-500">
+          แสดงทุกกลุ่มงาน รวมกลุ่มงานที่ยังไม่มีตัวชี้วัด · ตัวชี้วัดเปิดการบันทึก {{ deptSummarySummary.ind_active || 0 | number }} · ปิดการบันทึก {{ deptSummarySummary.ind_inactive || 0 | number }} ตัวชี้วัด
+          ("ตัวชี้วัดทั้งหมด" ในตารางนับเฉพาะตัวชี้วัดที่เปิดการบันทึก)
         </div>
         <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2 no-print">
           <div class="relative flex-1 min-w-[220px] max-w-lg">
@@ -862,13 +875,16 @@
               <ng-container *ngFor="let dept of deptViewData; let i = index">
                 <!-- แถวกลุ่มงาน -->
                 <tr (click)="openDeptDrilldown(dept)"
-                    class="cursor-pointer transition-colors hover:bg-violet-50"
+                    class="cursor-pointer transition-colors hover:bg-violet-50" [attr.data-dept]="dept.dept_name"
+                    [attr.data-empty]="dept.no_indicators ? '1' : null" [class.opacity-70]="dept.no_indicators"
                     [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id
                       ? 'bg-violet-50 border-l-4 border-l-violet-500'
                       : 'border-b border-gray-50'">
                   <td class="px-4 py-3 text-gray-400 text-xs">{{ i + 1 }}</td>
                   <td class="px-4 py-3">
                     <span class="font-semibold text-gray-800 text-sm">{{ dept.dept_name }}</span>
+                    <div *ngIf="deptNote(dept)" class="text-[11px] text-gray-500" data-dept-note>{{ deptNote(dept) }}</div>
+                    <div *ngIf="dept.no_indicators" class="text-[11px] text-amber-600"><i class="fas fa-info-circle mr-0.5"></i>{{ deptEmpty(dept) }}</div>
                   </td>
                   <td class="px-4 py-3 text-center">
                     <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-gray-100 text-gray-700 font-bold text-sm">{{ dept.total_indicators }}</span>
@@ -1051,6 +1067,8 @@
                 <div>
                   <p class="font-semibold text-gray-800 text-sm">{{ dept.dept_name }}</p>
                   <p class="text-xs text-gray-400 mt-0.5">ตัวชี้วัด {{ dept.total_indicators }} ตัว</p>
+                  <p *ngIf="deptNote(dept)" class="text-[11px] text-gray-500">{{ deptNote(dept) }}</p>
+                  <p *ngIf="dept.no_indicators" class="text-[11px] text-amber-600">{{ deptEmpty(dept) }}</p>
                 </div>
                 <i class="fas text-violet-400 mt-1"
                    [ngClass]="selectedDeptForDrilldown?.dept_id === dept.dept_id ? 'fa-chevron-up text-violet-600' : 'fa-chevron-down'"></i>

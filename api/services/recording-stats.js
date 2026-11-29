@@ -13,6 +13,7 @@ const { throughIndex } = require('../kpi-forecast');
 const { evaluatePairs } = require('./data-quality');
 const { getReminderSettings, dueDateOf } = require('./work-center');
 const { ITYPE_KEYS, ITYPE_LABELS } = require('./indicator-types');
+const { loadDeptRoster } = require('./dept-roster');
 
 const MONTH_KEYS = ['oct', 'nov', 'dece', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep'];
 const MONTH_LABELS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
@@ -149,6 +150,34 @@ function computeRecordingStats(pairs, ctx) {
     };
 }
 
+/**
+ * เติมกลุ่มงานที่ไม่มีคู่ที่ต้องกรอกลง by_dept / heatmap_dept + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569 — ฟังก์ชันล้วน)
+ * roster = loadDeptRoster() — แถวที่มีข้อมูลเรียงตามเดิม แล้วต่อด้วยกลุ่มงานที่ไม่มีข้อมูล (เรียงตามชื่อ) ธง no_pairs = true
+ */
+function mergeDeptRoster(stats, roster) {
+    if (!roster) return stats;
+    const rmap = new Map(roster.map(r => [String(r.dept_id), r]));
+    const withInfo = (row) => {
+        const r = rmap.get(String(row.gkey));
+        return { ...row, ind_active: r ? r.ind_active : null, ind_inactive: r ? r.ind_inactive : null, no_pairs: !(row.pairs > 0) };
+    };
+    const have = new Set((stats.by_dept || []).map(r => String(r.gkey)));
+    const extra = roster.filter(r => !have.has(String(r.dept_id)))
+        .map(r => ({ ...withInfo(finishAgg(emptyAgg(String(r.dept_id), r.dept_name || 'ไม่ระบุ'))), recording_pct: null }));
+    const by_dept = [...(stats.by_dept || []).map(withInfo), ...extra];
+    const haveH = new Set((stats.heatmap_dept || []).map(r => String(r.gkey)));
+    const heatExtra = roster.filter(r => !haveH.has(String(r.dept_id))).map(r => ({
+        gkey: String(r.dept_id), gname: r.dept_name || 'ไม่ระบุ',
+        months: MONTH_KEYS.map((k, i) => ({ month: k, label: MONTH_LABELS[i], due: 0, filled: 0, pct: null })),
+    }));
+    const heatmap_dept = [...(stats.heatmap_dept || []), ...heatExtra].sort((a, b) => String(a.gname).localeCompare(String(b.gname), 'th'));
+    const dept_roster = {
+        total: by_dept.length, with_pairs: by_dept.filter(r => !r.no_pairs).length, without_pairs: by_dept.filter(r => r.no_pairs).length,
+        ind_active: roster.reduce((s, r) => s + r.ind_active, 0), ind_inactive: roster.reduce((s, r) => s + r.ind_inactive, 0),
+    };
+    return { ...stats, by_dept, heatmap_dept, dept_roster };
+}
+
 // ---------------- โหลดข้อมูล ----------------
 const NAME_SQL = {
     dept: 'SELECT id, dept_name AS name FROM departments',
@@ -170,8 +199,14 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
     const [yrs] = await db.query(`SELECT DISTINCT r.year_bh FROM kpi_results r JOIN kpi_indicators i ON i.id = r.indicator_id WHERE ${c.join(' AND ')} ORDER BY r.year_bh DESC`, p);
     const years = yrs.map(r => String(r.year_bh));
     const year = String(q.year_bh || years[0] || '');
-    const empty = { year_bh: year, through: -1, due_day: null, options: { years, depts: [], mains: [], yuts: [], indicators: [], districts: [], zones: [], hostypes: [] } };
-    if (!year) return { ...empty, ...computeRecordingStats([], { through: -1, dueTs: [] }) };
+    // กลุ่มงานทั้งหมดในขอบเขต (29 พ.ย. 2569): rosterAll = ตัวเลือก dropdown, roster = แถวของรายงาน (ตามตัวกรองระดับตัวชี้วัด + กลุ่มงาน)
+    const [rosterAll, roster] = await Promise.all([
+        loadDeptRoster(user, {}),
+        loadDeptRoster(user, { dept_id: q.dept_id, yut_id: q.yut_id, main_id: q.main_id, indicator_id: q.indicator_id, itype: q.itype }),
+    ]);
+    const rosterOpts = rosterAll.map(r => ({ id: String(r.dept_id), name: r.dept_name || 'ไม่ระบุ' }));
+    const empty = { year_bh: year, through: -1, due_day: null, options: { years, depts: rosterOpts, mains: [], yuts: [], indicators: [], districts: [], zones: [], hostypes: [] } };
+    if (!year) return { ...empty, ...mergeDeptRoster(computeRecordingStats([], { through: -1, dueTs: [] }), roster) };
 
     const [rows] = await db.query(`
         SELECT r.indicator_id, r.hospcode,
@@ -227,7 +262,12 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
     const uniq = (arr, k, n) => { const m = new Map(); for (const x of arr) if (!m.has(String(x[k] ?? '0'))) m.set(String(x[k] ?? '0'), n(x)); return [...m.entries()].map(([id, name]) => ({ id, name: name || 'ไม่ระบุ' })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'th')); };
     const options = {
         years,
-        depts: uniq(pairs, 'dept_id', x => x.dept_name),
+        // กลุ่มงานทั้งหมดในขอบเขต + กลุ่มงานที่มีในข้อมูลแต่ไม่อยู่ในรายชื่อ (เช่น ไม่ระบุกลุ่มงาน)
+        depts: (() => {
+            const fromPairs = uniq(pairs, 'dept_id', x => x.dept_name);
+            const ids = new Set(rosterOpts.map(o => o.id));
+            return [...rosterOpts, ...fromPairs.filter(o => !ids.has(o.id))].sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
+        })(),
         mains: uniq(pairs, 'main_id', x => x.main_name).map(o => ({ ...o, yut_id: pairs.find(x => String(x.main_id ?? '0') === o.id)?.yut_id ?? null })),
         yuts: uniq(pairs, 'yut_id', x => x.yut_name),
         indicators: uniq(pairs, 'indicator_id', x => x.ind_name).map(o => { const x = pairs.find(y => String(y.indicator_id) === o.id); return { ...o, dept_id: x?.dept_id ?? null, main_id: x?.main_id ?? null }; }),
@@ -254,8 +294,8 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
 
     const through = throughIndex(year, now);
     const dueDay = settings.reminder_due_day;
-    const stats = computeRecordingStats(pairs, { through, dueTs: dueTimestamps(year, dueDay) });
+    const stats = mergeDeptRoster(computeRecordingStats(pairs, { through, dueTs: dueTimestamps(year, dueDay) }), roster);
     return { year_bh: year, through, through_label: through >= 0 ? MONTH_LABELS[through] : null, due_day: dueDay, options, ...stats };
 }
 
-module.exports = { computeRecordingStats, pairStats, loadRecordingStats, dueTimestamps, MONTH_KEYS, MONTH_LABELS };
+module.exports = { computeRecordingStats, mergeDeptRoster, pairStats, loadRecordingStats, dueTimestamps, MONTH_KEYS, MONTH_LABELS };

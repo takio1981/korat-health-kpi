@@ -157,6 +157,28 @@ describe('ChartComponent (รายงานการบันทึกผลง
     expect(component.deptBars.series.length).toBe(3);
   });
 
+  it('ทุกกลุ่มงาน (29 พ.ย. 2569): กลุ่มงานไม่มีข้อมูลอยู่ท้ายตาราง + หมายเหตุเปิด/ปิด + กราฟไม่รวมกลุ่มงานว่าง', () => {
+    component.selectedYear = '2569';
+    fixture.detectChanges();
+    component.loadStats();
+    const byDept = [
+      { ...rec('7', 'กลุ่มงานว่าง', 0, 0, { no_pairs: true, ind_active: 0, ind_inactive: 2 }), recording_pct: null as any },
+      rec('5', 'กลุ่มงานควบคุมโรค', 4, 3, { ind_active: 3, ind_inactive: 1 }),
+    ];
+    for (let k = 0; k < 4; k++) http.match(() => true).forEach(r => r.flush(r.request.url.includes('/report/recording-stats')
+      ? response(['2569'], { by_dept: byDept, dept_roster: { total: 2, with_pairs: 1, without_pairs: 1, ind_active: 3, ind_inactive: 3 } }) : { success: true, data: [] }));
+    (component as any).cdr.markForCheck(); fixture.detectChanges();
+    component.sortDepts('recording_pct');   // เรียงคอลัมน์ใดก็ได้ — กลุ่มงานว่างยังอยู่ท้าย
+    (component as any).cdr.markForCheck(); fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const trs = el.querySelectorAll('#rec-dept-table tr[data-dept]');
+    expect(Array.from(trs).map(t => t.getAttribute('data-dept'))).toEqual(['กลุ่มงานควบคุมโรค', 'กลุ่มงานว่าง']);
+    expect(trs[0].querySelector('[data-dept-note]')?.textContent).toContain('ตัวชี้วัดเปิดการบันทึก 3 · ปิดการบันทึก 1');
+    expect(trs[1].textContent).toContain('ตัวชี้วัดทั้งหมดปิดการบันทึก');
+    expect(el.querySelector('#rec-dept-roster-note')?.textContent).toContain('ไม่มีข้อมูล 1');
+    expect(component.deptBars.xaxis.categories.length).toBe(1);
+  });
+
   it('ส่งตัวกรองไป API + เปลี่ยนยุทธศาสตร์ล้างหมวดหมู่/ตัวชี้วัด + ผลคำขอเก่าที่ช้ากว่าถูกทิ้ง', () => {
     component.selectedYear = '2569';
     component.selectedMain = '1'; component.selectedIndicator = '5'; component.selectedYut = '9';
