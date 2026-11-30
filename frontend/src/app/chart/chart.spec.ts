@@ -136,7 +136,7 @@ describe('ChartComponent (รายงานการบันทึกผลง
     http.expectOne(r => r.url.includes('/report/recording-stats') && r.url.includes('year_bh=2599')).flush(response(['2569', '2568']));
     expect(component.selectedYear).toBe('2569');
     expect(() => fixture.checkNoChanges()).not.toThrow();
-    http.expectOne(r => r.url.includes('year_bh=2569')).flush(response(['2569']));
+    http.expectOne(r => r.url.includes('/report/recording-stats') && r.url.includes('year_bh=2569')).flush(response(['2569']));
     expect(component.data.year_bh).toBe('2569');
   });
 

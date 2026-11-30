@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { ReportComponent } from '../report/report';
 import { ApexBoxComponent } from '../shared/apex-box';
 import { getCurrentFiscalYear } from '../shared/fiscal-year.util';
+import { IndicatorMetaService } from '../shared/indicator-badges';
 import { FormulaBadgeComponent } from '../shared/formula-badge';
 import { DistrictMapComponent } from '../shared/district-map';
 import { RiskViewComponent } from './risk-view';
@@ -116,8 +117,10 @@ export class ChartComponent implements OnInit {
   }
 
   /** first = โหลดครั้งแรก: ปีงบปัจจุบันยังไม่มีข้อมูล → ปีล่าสุดที่มีข้อมูล */
+  private indicatorMeta = inject(IndicatorMetaService);
   loadStats(first = false) {
     const seq = ++this.reqSeq;
+    this.indicatorMeta.setYear(this.selectedYear);   // ป้ายคุณสมบัติตัวชี้วัด = ค่าของปีงบที่แสดง (30 พ.ย. 2569)
     this.isLoading = true;
     this.loadError = '';
     this.authService.getReportRecordingStats(this.buildParams()).subscribe({

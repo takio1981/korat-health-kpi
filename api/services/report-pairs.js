@@ -41,7 +41,7 @@ function reportPairsSql(year) {
             WHERE ${yR} NOT EXISTS (SELECT 1 FROM kpi_summary s2 WHERE s2.indicator_id = r.indicator_id AND s2.year_bh = r.year_bh AND s2.hospcode = r.hospcode)
             GROUP BY r.indicator_id, r.year_bh, r.hospcode
         ) u
-        JOIN kpi_indicators i ON i.id = u.indicator_id
+        JOIN kpi_indicators_fy i ON i.id = u.indicator_id AND i.fiscal_year = u.year_bh
         LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
         LEFT JOIN departments d ON d.id = i.dept_id
         LEFT JOIN chospital h ON h.hoscode = CONVERT(u.hospcode USING utf8mb3) COLLATE utf8mb3_general_ci

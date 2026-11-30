@@ -1,4 +1,4 @@
-import { buildKhdDiffRows, typesChangeText, hostypeChangeText, khdDiffAoa, fiscalYearList, fiscalYearMatch, fiscalYearChangeText, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, khdTpKind, khdTpDetail, khdApplicableRows, khdMatchByDetail, escapeHtmlText } from './khd-diff';
+import { buildKhdDiffRows, typesChangeText, hostypeChangeText, khdDiffAoa, fiscalYearList, fiscalYearMatch, fiscalYearChangeText, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, khdTpKind, khdTpDetail, khdApplicableRows, khdMatchByDetail, escapeHtmlText, KHD_YEAR_KINDS, extraTypesText } from './khd-diff';
 
 // รายละเอียดความแตกต่างหลังเทียบกับ KHD (9 พ.ย. 2569)
 describe('khd-diff', () => {
@@ -156,5 +156,23 @@ describe('khd-diff table_process — สถานะของคู่', () => {
     expect(khdApplicableRows(rows, 'status').map(r => r.id)).toEqual([1]);
     expect(khdApplicableRows([...rows, rows[0]], 'status').map(r => r.id)).toEqual([1]);
     expect(khdApplicableRows(rows, 'criteria')).toEqual([]);
+  });
+
+  // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) — ค่าจาก KHD report_fiscal_year_config
+  it('buildKhdDiffRows: หัวข้อรายปีงบ อยู่ในปีงบ/น้ำหนัก/ประเภทเพิ่มเติม/ยุทธศาสตร์/upload_excel', () => {
+    const items = [{ id: 9, kpi_indicators_name: 'ง', table_process: 'tp9', kpi_indicators_id: '99', upload_excel: 0 }];
+    const k = { status: 'match', khd_report_id: 99, ref_match: true, link_match: true, criteria_match: true, types_match: true, hostype_match: true,
+      in_year_match: false, weight_match: false, local_weight: '1', khd_weight: '2.5',
+      extra_types_match: false, local_extra_types: { ceo_policy: 0 }, khd_extra_types: { ceo_policy: 1, inspection_kpi: 1 },
+      yut_match: false, local_yut_id: 3, khd_yut_value: 'ยุทธศาสตร์ KHD', khd_main_yut_id: 77, suggest_disable_by_upload: true };
+    const rows = buildKhdDiffRows(items, { getKhd: () => k, criteriaText: () => '', khdCriteriaText: () => '', yutName: (id: any) => 'ยุทธ #' + id, yearBh: '2570' });
+    const by = (kind: string) => rows.find(r => r.kind === kind)!;
+    expect(rows.map(r => r.kind)).toEqual(['in_year', 'weight', 'extra_types', 'yut', 'upload']);
+    expect(by('in_year')).toMatchObject({ local: 'ไม่อยู่ในปีงบ 2570', khd: 'อยู่ในปีงบ 2570' });
+    expect(by('weight')).toMatchObject({ local: '1', khd: '2.5' });
+    expect(by('extra_types').khd).toBe('นโยบายผู้บริหาร, ตรวจราชการ');
+    expect(by('yut')).toMatchObject({ local: 'ยุทธ #3', khd: 'ยุทธศาสตร์ KHD' });
+    expect(KHD_YEAR_KINDS).toEqual(['in_year', 'weight', 'extra_types', 'yut']);
+    expect(extraTypesText({})).toBe('ไม่มี');
   });
 });

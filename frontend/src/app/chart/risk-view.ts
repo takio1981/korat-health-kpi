@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../services/auth';
 import { getCurrentFiscalYear } from '../shared/fiscal-year.util';
+import { IndicatorMetaService } from '../shared/indicator-badges';
 import { CONDITION_SYMBOL, normalizeCondition } from '../shared/kpi-target';
 import { FormulaBadgeComponent } from '../shared/formula-badge';
 import { ZoneBadgeComponent } from '../shared/zone-badge';
@@ -63,6 +64,7 @@ export function riskOptions(items: any[]) {
 export class RiskViewComponent implements OnInit {
   private authService = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);
+  private indicatorMeta = inject(IndicatorMetaService);
 
   readonly months = RISK_MONTHS;
   readonly STATUS = RISK_STATUS;
@@ -101,6 +103,7 @@ export class RiskViewComponent implements OnInit {
     this.loading = true;
     this.error = '';
     const params: any = { year_bh: this.yearBh };
+    this.indicatorMeta.setYear(this.yearBh);   // ป้ายคุณสมบัติ = ค่าของปีงบที่แสดง (30 พ.ย. 2569)
     if (this.through !== '') params.through = this.through;
     this.authService.getReportForecast(params).subscribe({
       next: (res: any) => {

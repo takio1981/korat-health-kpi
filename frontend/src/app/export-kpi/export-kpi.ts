@@ -194,6 +194,7 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
     this.structLoading = true;
     this.cdr.markForCheck(); // ถูกเรียกจาก callback ของคำขออื่น (zoneless) — ไม่แจ้งแล้วได้ NG0100 / หน้าจอค้างสถานะเดิม (พบจากทดสอบหน้าจอ 28 พ.ย. 2569)
     const year = this.exportYear;
+    this.indicatorMeta.setYear(year);   // คุณสมบัติตัวชี้วัด (ตัวกรอง/ป้าย) ของปีงบที่ส่งออก (30 พ.ย. 2569)
     this.authService.dbCompare(year).subscribe({
       next: (res: any) => {
         this.structLoading = false;
@@ -231,6 +232,7 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
   onYearChange() {
     this.checkResult = null;
     this.checkStatusMap.clear();
+    this.loadExportableIndicators();
     this.loadStructure();
   }
 
@@ -360,7 +362,8 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
   }
 
   loadExportableIndicators() {
-    this.authService.getExportableIndicators().subscribe({
+    // เฉพาะตัวชี้วัดในปีงบที่ส่งออก (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
+    this.authService.getExportableIndicators(this.exportYear).subscribe({
       next: (res) => {
         if (res.success) {
           this.exportIndicators = res.data;

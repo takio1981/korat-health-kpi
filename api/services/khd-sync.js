@@ -205,7 +205,7 @@ async function runKhdSyncLocked(remoteDb, tables, userId, opts) {
     const results = [];
     let stopped = false;
     try {
-        const allowed = await khd.khdExportableTables(tables.map(t => t && t.table).filter(n => typeof n === 'string' && khd.KHD_IDENT.test(n)));
+        const allowed = await khd.khdExportableTables(tables.map(t => t && t.table).filter(n => typeof n === 'string' && khd.KHD_IDENT.test(n)), opts.yearBh);
         for (const t of tables) {
             const tp = t && t.table;
             if (typeof tp !== 'string' || !khd.KHD_IDENT.test(tp)) { results.push({ table: tp, status: 'skipped', reason: 'ชื่อตารางไม่ถูกต้อง' }); continue; }

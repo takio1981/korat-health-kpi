@@ -1102,6 +1102,18 @@ const migrationsReady = (async () => {
             console.error('⚠️ KHD sync history tables error:', e.message);
         }
 
+        // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) — ต้องอยู่ท้ายบล็อก: VIEW kpi_indicators_fy สร้างจากคอลัมน์ kpi_indicators ที่ migration ข้างบนเพิ่มแล้ว
+        try {
+            const fyMod = require('../services/indicator-fy');
+            await fyMod.ensureIndicatorFyTables();
+            // ตั้งต้นครั้งเดียวตอน deploy (ค่าปัจจุบันของระบบ) — เฉพาะ production: dev server/ชุดทดสอบไม่ตั้งต้นเอง
+            const seeded = await fyMod.seedIndicatorYearsOnce();
+            if (seeded) console.log(`✅ ตั้งต้นตัวชี้วัดรายปีงบ: ${seeded.indicators} ตัวชี้วัด ${seeded.rows} แถว`);
+            console.log('✅ kpi_indicator_fiscal_year + VIEW kpi_indicators_fy ready');
+        } catch (e) {
+            console.error('⚠️ ตัวชี้วัดรายปีงบ (kpi_indicator_fiscal_year) error:', e.message);
+        }
+
         console.log('✅ login_logs, system_logs, notifications, rejection & appeal tables + indexes ready');
     } catch (err) {
         console.error('⚠️ Auto-create tables error:', err.message);

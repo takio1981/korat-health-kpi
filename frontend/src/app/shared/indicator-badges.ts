@@ -98,14 +98,29 @@ export class IndicatorMetaService {
   private auth = inject(AuthService);
   readonly meta$ = new BehaviorSubject<{ byId: Map<number, any>; hostype: Map<string, string> } | null>(null);
   private loading = false;
+  /** ปีงบของคุณสมบัติ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ประเภท/เกณฑ์ของปีงบที่รายงานแสดง | null = ตารางหลัก */
+  private year: string | null = null;
+  private seq = 0;
+
+  /** หน้ารายงานเรียกเมื่อเปลี่ยนปีงบ — โหลดคุณสมบัติของปีนั้นใหม่ */
+  setYear(y: string | null | undefined) {
+    const v = y && /^\d{4}$/.test(String(y)) ? String(y) : null;
+    if (v === this.year) return;
+    this.year = v;
+    this.loading = false;
+    this.meta$.next(null);
+    this.ensure();
+  }
 
   ensure() {
     if (this.meta$.value || this.loading) return;
     this.loading = true;
+    const mySeq = ++this.seq;
     forkJoin({
-      ind: this.auth.getIndicators().pipe(catchError(() => of(null))),
+      ind: this.auth.getIndicators(false, this.year || undefined).pipe(catchError(() => of(null))),
       ht: this.auth.getHosTypes().pipe(catchError(() => of(null))),
     }).subscribe(({ ind, ht }) => {
+      if (mySeq !== this.seq) return;   // ปีงบเปลี่ยนระหว่างโหลด — ทิ้งผลเก่า
       this.loading = false;
       const rows: any[] = Array.isArray(ind) ? ind : (ind?.data || []);
       const hts: any[] = Array.isArray(ht) ? ht : (ht?.data || []);

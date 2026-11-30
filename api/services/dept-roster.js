@@ -19,7 +19,7 @@ function rosterDeptIds(user, opts = {}) {
 }
 
 /**
- * q: { dept_id, yut_id, main_id, indicator_id, itype }
+ * q: { dept_id, yut_id, main_id, indicator_id, itype, year_bh } — year_bh (30 พ.ย. 2569) = นับเฉพาะตัวชี้วัดในปีงบนั้น ตามค่าของปีนั้น
  * คืน [{ dept_id, dept_name, ind_active, ind_inactive }] เรียงตามชื่อ
  */
 async function loadDeptRoster(user, q = {}, opts = {}) {
@@ -29,11 +29,13 @@ async function loadDeptRoster(user, q = {}, opts = {}) {
     if (q.yut_id) { indC.push('COALESCE(mi.yut_id, i.main_yut) = ?'); indP.push(q.yut_id); }
     if (q.main_id) { indC.push('i.main_indicator_id = ?'); indP.push(q.main_id); }
     if (q.indicator_id) { indC.push('i.id = ?'); indP.push(q.indicator_id); }
-    addItypeFilter(indC, 'i.id', q.itype);
+    const fy = /^\d{4}$/.test(String(q.year_bh || '')) ? String(q.year_bh) : null;
+    addItypeFilter(indC, 'i.id', q.itype, fy ? 'i.fiscal_year' : undefined);
     const indFiltered = indC.length > 0;
+    if (fy) { indC.push('i.fiscal_year = ?', 'i.in_year = 1'); indP.push(fy); }
     const [counts] = await db.query(`
         SELECT i.dept_id, SUM(CASE WHEN i.is_active = 1 THEN 1 ELSE 0 END) AS act, SUM(CASE WHEN i.is_active = 1 THEN 0 ELSE 1 END) AS inact
-        FROM kpi_indicators i LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
+        FROM ${fy ? 'kpi_indicators_fy' : 'kpi_indicators'} i LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
         WHERE i.dept_id IS NOT NULL ${indC.map(c => 'AND ' + c).join(' ')}
         GROUP BY i.dept_id`, indP);
     const cnt = new Map(counts.map(r => [String(r.dept_id), { a: Number(r.act) || 0, n: Number(r.inact) || 0 }]));

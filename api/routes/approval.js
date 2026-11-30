@@ -737,7 +737,7 @@ apiRouter.get('/notifications/pending-kpi', authenticateToken, isAdmin, async (r
 
         // รอตรวจสอบ = Pending + Resubmit (หน่วยบริการแก้ไขส่งกลับมาแล้ว) — อุทธรณ์นับแยก
         // นับเฉพาะเดือนที่มีผลงาน (อนุมัติรายเดือน — เดือนว่างที่มีแต่เป้าหมายหลังเดือนที่อนุมัติไม่ใช่งานรอตรวจ)
-        let whereClause = `WHERE r.status IN ('Pending', 'Resubmit', 'Appeal') AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id')}
+        let whereClause = `WHERE r.status IN ('Pending', 'Resubmit', 'Appeal') AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id', 'r.year_bh')}
             AND (r.status = 'Appeal' OR (r.actual_value IS NOT NULL AND TRIM(r.actual_value) <> ''))`;
         let params = [currentFY];
 

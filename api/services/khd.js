@@ -52,12 +52,13 @@ const keySignature = (keyRows) => Object.entries(uniqueKeysOf(keyRows)).map(([n,
 
 // ตารางที่ส่งได้ = มีตัวชี้วัด (ใช้ table_process นี้) ที่เปิดใช้งาน + เปิดส่งออก KHD อย่างน้อย 1 ตัว
 // (is_active เพิ่ม 22 พ.ย. 2569 — เดิมหน้าตัวอย่างกรองแต่ตอนส่งจริงไม่กรอง: ตัวชี้วัดที่ปิดใช้งานยังถูกส่ง)
-async function khdExportableTables(names) {
+async function khdExportableTables(names, yearBh) {
     if (!names.length) return new Set();
+    const fy = /^\d{4}$/.test(String(yearBh || '')) ? String(yearBh) : null;   // ตัวชี้วัดรายปีงบ: ส่งปีใด = สถานะของปีนั้น
     const [rows] = await db.query(
         // ชื่อตารางส่งออกจริง = table_process ที่แปลงขีดกลางเป็นขีดล่าง (performKpiExport) — 28 พ.ย. 2569: เดิมเทียบชื่อดิบ ตัวชี้วัดที่ table_process มีขีดกลางส่ง KHD ไม่ได้เลย
-        `SELECT DISTINCT REPLACE(TRIM(table_process), '-', '_') AS tp FROM kpi_indicators
-         WHERE REPLACE(TRIM(table_process), '-', '_') IN (?) AND is_active = 1 AND (upload_excel IS NULL OR upload_excel = 0)`, [names]);
+        `SELECT DISTINCT REPLACE(TRIM(table_process), '-', '_') AS tp FROM ${fy ? 'kpi_indicators_fy' : 'kpi_indicators'}
+         WHERE ${fy ? 'fiscal_year = ? AND' : ''} REPLACE(TRIM(table_process), '-', '_') IN (?) AND is_active = 1 AND (upload_excel IS NULL OR upload_excel = 0)`, fy ? [fy, names] : [names]);
     return new Set(rows.map(r => r.tp));
 }
 
@@ -200,6 +201,19 @@ async function insertIndicatorFromKhd(remoteDb, resolver, khd, fallback, yearBh)
          khd.data_source || null, khd.report_id, String(khd.report_id), effective.target_percentage || null, effective.target_condition || null, fiscalYears,
          t.r9, t.moph, t.ssj, t.rmw, t.other, h.evaluation_mode, h.required_off_types]
     );
+    // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ทุกปีงบที่ KHD ตั้งไว้ = แถวรายปีด้วยค่าของปีนั้น (report_fiscal_year_config) | KHD ไม่มีปีงบ = ปีที่เลือกตอนเพิ่ม
+    try {
+        const { upsertIndicatorYear, normYear } = require('./indicator-fy');
+        const { khdYearUpdate, loadKhdYutNames } = require('./khd-year-fields');
+        const [cfgs] = await remoteDb.query('SELECT * FROM report_fiscal_year_config WHERE report_id = ?', [khd.report_id]);
+        const yutNames = cfgs.length ? await loadKhdYutNames(remoteDb) : new Map();
+        const fmt = (v) => (v === null || v === undefined || String(v).trim() === '') ? null : (Number.isFinite(Number(v)) ? String(Number(v)) : String(v).trim());
+        for (const c of cfgs) {
+            if (!normYear(c.fiscal_year)) continue;
+            await upsertIndicatorYear(db, ins.insertId, c.fiscal_year, { ...khdYearUpdate(khd, c, { resolver, yutNames, criterionOf: fmt }), khd_synced_at: true });
+        }
+        if (!cfgs.length && normYear(yearBh)) await upsertIndicatorYear(db, ins.insertId, yearBh, {});
+    } catch (e) { console.error('[insertIndicatorFromKhd] แถวรายปีงบ:', e.message); }
     return { id: ins.insertId, resolved: r };
 }
 

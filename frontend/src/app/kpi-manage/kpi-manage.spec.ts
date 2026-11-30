@@ -22,6 +22,52 @@ describe('KpiManageComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  // ---- ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) ----
+  describe('ตัวชี้วัดรายปีงบ', () => {
+    it('โหลดรายการด้วยปีงบที่เลือก + กรองในปีงบ/ยังไม่อยู่ในปีงบ + เปลี่ยนปีงบโหลดใหม่', () => {
+      const http = TestBed.inject(HttpTestingController);
+      component.khdCompareYear = '2570';
+      component.activeTab = 'indicators';
+      component.loadAllData();
+      const req = http.match(r => r.url.includes('/indicators') && r.url.includes('year_bh=2570') && r.url.includes('include_inactive=1'));
+      expect(req.length).toBe(1);
+      req[0].flush({ success: true, data: [
+        { id: 1, kpi_indicators_name: 'ก', is_active: 1, in_year: 1 },
+        { id: 2, kpi_indicators_name: 'ข', is_active: 0, in_year: 0 },
+      ] });
+      expect(component.inYearCounts).toEqual({ in: 1, out: 1 });
+      expect(component.filteredIndicators.map((i: any) => i.id)).toEqual([1]);
+      component.filterInYear = 'out'; component.applyFilter();
+      expect(component.filteredIndicators.map((i: any) => i.id)).toEqual([2]);
+      component.filterInYear = ''; component.applyFilter();
+      expect(component.filteredIndicators.length).toBe(2);
+      component.setIndicatorYear('2571');
+      expect(component.khdCompareYear).toBe('2571');
+      expect(http.match(r => r.url.includes('/indicators') && r.url.includes('year_bh=2571')).length).toBe(1);
+    });
+    it('สลับสถานะ = เฉพาะปีงบที่เลือก (ส่ง fiscal_year)', () => {
+      const http = TestBed.inject(HttpTestingController);
+      component.khdCompareYear = '2570';
+      const auth: any = (component as any).authService;
+      auth.toggleIndicatorActive(5, false, component.indicatorYear).subscribe();
+      const req = http.expectOne(r => r.url.endsWith('/indicators/5/toggle-active'));
+      expect(req.request.body).toEqual({ is_active: false, fiscal_year: '2570' });
+    });
+  });
+
+  describe('ใช้ค่า KHD ทุกหัวข้อ (ตัวชี้วัดรายปีงบ)', () => {
+    it('ปีงบประมาณ / table_process / ปิดส่งออก ไม่ติ๊กให้ — หัวข้ออื่นติ๊กให้', () => {
+      const fire = vi.spyOn(Swal, 'fire').mockReturnValue(Promise.resolve({ isConfirmed: false }) as any);
+      component.khdApplyCounts = { fiscal_year: 2, table_process: 1, upload: 1, status: 1, criteria: 3, weight: 1 };
+      component.applyKhdDiffAllKinds();
+      const box = document.createElement('div');
+      box.innerHTML = String((fire.mock.calls[0][0] as any).html);
+      const checked = Object.fromEntries(Array.from(box.querySelectorAll<HTMLInputElement>('.khd-apply-kind')).map(i => [i.value, i.hasAttribute('checked')]));
+      expect(checked).toEqual({ table_process: false, criteria: true, fiscal_year: false, weight: true, upload: false, status: false });
+      fire.mockRestore();
+    });
+  });
+
   // ---- ความพร้อมของตัวชี้วัด (22 พ.ย. 2569 — ระยะ 5 lean งานผู้ดูแล) ----
   describe('ความพร้อมของตัวชี้วัด', () => {
     it('โหลด /indicators/readiness → ป้ายเฉพาะ block/warn, ตัวกรอง และนับตัวชี้วัดที่ยังไม่ตั้งประเภท', () => {

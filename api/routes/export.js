@@ -98,15 +98,17 @@ apiRouter.post('/khd-sync/unapproved-report', authenticateToken, requireSuperAdm
 apiRouter.get('/exportable-indicators', authenticateToken, isSuperAdmin, async (req, res) => {
     try {
         // คืน upload_excel ด้วย — UI export-kpi จะใช้กรอง/แสดง badge
+        // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ?year_bh= → เฉพาะตัวชี้วัดในปีงบนั้น ด้วยค่าของปีนั้น (ตรงกับที่การส่งออกทำจริง)
+        const fy = /^\d{4}$/.test(String(req.query.year_bh || '')) ? String(req.query.year_bh) : null;
         const [rows] = await db.query(
             `SELECT i.id, i.kpi_indicators_name, i.table_process, i.dept_id, i.main_indicator_id, i.is_active,
                     i.upload_excel, i.criterion, i.target_condition, i.result_formula, i.export_items,
                     d.dept_name, mi.main_indicator_name
-             FROM kpi_indicators i
+             FROM ${fy ? 'kpi_indicators_fy' : 'kpi_indicators'} i
              LEFT JOIN departments d ON i.dept_id = d.id
              LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
-             WHERE i.table_process IS NOT NULL AND i.table_process != '' AND i.is_active = 1
-             ORDER BY i.id`
+             WHERE ${fy ? 'i.fiscal_year = ? AND' : ''} i.table_process IS NOT NULL AND i.table_process != '' AND i.is_active = 1
+             ORDER BY i.id`, fy ? [fy] : []
         );
         res.json({ success: true, data: rows });
     } catch (error) {
@@ -216,20 +218,22 @@ apiRouter.post('/sync-to-khd/preview', authenticateToken, isSuperAdmin, async (r
         const [indicators] = await db.query(`
             SELECT i.id, i.kpi_indicators_name, i.table_process,
                    mi.main_indicator_name, d.dept_name
-            FROM kpi_indicators i
+            FROM ${yearBh ? 'kpi_indicators_fy' : 'kpi_indicators'} i
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN departments d ON i.dept_id = d.id
-            WHERE i.is_active = 1 AND i.table_process IS NOT NULL AND i.table_process != ''
+            WHERE ${yearBh ? 'i.fiscal_year = ? AND' : ''} i.is_active = 1 AND i.table_process IS NOT NULL AND i.table_process != ''
               AND (i.upload_excel IS NULL OR i.upload_excel = 0)${reqIds ? ' AND i.id IN (?)' : ''}
-        `, reqIds ? [reqIds] : []);
+        `, [...(yearBh ? [yearBh] : []), ...(reqIds ? [reqIds] : [])]);
         const excluded = [];
         if (reqIds) {
             const got = new Set(indicators.map(r => Number(r.id)));
             const missing = reqIds.filter(id => !got.has(id));
             if (missing.length) {
-                const [rows] = await db.query('SELECT id, kpi_indicators_name, table_process, is_active, upload_excel FROM kpi_indicators WHERE id IN (?)', [missing]);
+                const [rows] = yearBh
+                    ? await db.query('SELECT id, kpi_indicators_name, table_process, is_active, in_year, upload_excel FROM kpi_indicators_fy WHERE fiscal_year = ? AND id IN (?)', [yearBh, missing])
+                    : await db.query('SELECT id, kpi_indicators_name, table_process, is_active, upload_excel FROM kpi_indicators WHERE id IN (?)', [missing]);
                 for (const r of rows) excluded.push({ id: r.id, name: r.kpi_indicators_name, table: r.table_process,
-                    reason: Number(r.is_active) !== 1 ? 'ปิดใช้งานตัวชี้วัด' : Number(r.upload_excel) === 1 ? 'ปิดส่งออก KHD' : 'ไม่มีชื่อตาราง (table_process)' });
+                    reason: r.in_year !== undefined && Number(r.in_year) !== 1 ? `ไม่อยู่ในปีงบ ${yearBh}` : Number(r.is_active) !== 1 ? 'ปิดใช้งานตัวชี้วัด' : Number(r.upload_excel) === 1 ? 'ปิดส่งออก KHD' : 'ไม่มีชื่อตาราง (table_process)' });
             }
         }
         // deduplicate ตาม table_process (1 ตารางอาจมีหลายตัวชี้วัด/หลายหมวดหมู่/หลายกลุ่มงานรวมกันได้)
@@ -380,7 +384,7 @@ apiRouter.post('/refresh-summary/batch', authenticateToken, isSuperAdmin, async 
                 MAX(CASE WHEN r.is_locked=1 THEN 1 ELSE 0 END),
                 NOW()
             FROM kpi_results r
-            JOIN kpi_indicators i ON r.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN departments d ON d.id = i.dept_id
             LEFT JOIN chospital h ON r.hospcode = h.hoscode

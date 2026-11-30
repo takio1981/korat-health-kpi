@@ -2521,6 +2521,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
 
   openAddModal(opts: { search?: string; selectFiltered?: boolean } = {}) {
     this._addKpiTemplate = null;
+    this._addKpiTemplateYear = '';
     this._addKpiAdded = null;
     this.newKpiList = [];
     this.addKpiSelectedIds = new Set<number>();
@@ -2742,6 +2743,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   /** ตัวกรองจากป้ายสรุปจำนวน (15 พ.ย. 2569): all | existing (มีอยู่แล้ว) | missing (ยังไม่มี — ค่าตั้งต้น) | unset | notarget */
   addKpiListFilter: AddKpiListFilter = 'missing';
   private _addKpiTemplate: any[] | null = null;
+  private _addKpiTemplateYear = '';   // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): แม่แบบเป็นของปีงบที่เลือก — เปลี่ยนปีงบ = โหลดใหม่
   private _addKpiAdded: Map<number, Set<string>> | null = null;   // indicator_id → หน่วยบริการที่เพิ่มแล้วในปีงบ _addKpiAddedYear
   private _addKpiAddedYear = '';
   private _addKpiSelectFiltered = false;   // เปิดจากกล่อง "ไม่พบข้อมูล" → เลือกรายการที่แสดงให้ตอนโหลดครั้งแรก
@@ -2817,7 +2819,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
 
   loadAddKpiList() {
     const year = String(this.addKpiSelectedYear || '');
-    const needTemplate = !this._addKpiTemplate;
+    const needTemplate = !this._addKpiTemplate || (this._addKpiTemplateYear !== '' && this._addKpiTemplateYear !== year);
     const needAdded = !this._addKpiAdded || this._addKpiAddedYear !== year;
     if (!needTemplate && !needAdded) {
       this.buildAddKpiList(this._addKpiTemplate!);
@@ -2866,10 +2868,12 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
       });
     };
     if (!needTemplate) { loadAdded(); return; }
-    this.authService.getKpiTemplate(this.addKpiCanSeeInactive).subscribe({
+    // ค่าของปีงบที่เลือก + เฉพาะตัวชี้วัดในปีงบ (ผู้ที่เข้าหน้าจัดการตัวชี้วัดได้เห็นตัวที่ยังไม่อยู่ในปีงบด้วย — เพิ่มแล้วเข้าปีงบอัตโนมัติ)
+    this.authService.getKpiTemplate(this.addKpiCanSeeInactive, year, this.addKpiCanSeeInactive).subscribe({
       next: (res) => {
         if (res.success) {
           this._addKpiTemplate = res.data || [];
+          this._addKpiTemplateYear = year;
           loadAdded();
         } else {
           Swal.close();

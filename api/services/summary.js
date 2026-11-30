@@ -63,14 +63,14 @@ async function mergeSubIntoSummary(conn, { indicatorIds, yearBh } = {}) {
                         h.hosname, h.distid, h.hostype, dist.distname, i.table_process, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, NOW()
-                    FROM kpi_indicators i
+                    FROM kpi_indicators_fy i
                     LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
                     LEFT JOIN departments d ON d.id = i.dept_id
                     LEFT JOIN chospital h ON h.hoscode = ?
                     LEFT JOIN co_district dist ON dist.distid = h.distid
-                    WHERE i.id = ?`,
+                    WHERE i.id = ? AND i.fiscal_year = ?`,
                     [r.year_bh, r.hospcode, target, ...vals, Number(st?.pending || 0), st?.status || 'Pending', Number(st?.is_locked || 0) ? 1 : 0,
-                     r.hospcode, indicator_id]);
+                     r.hospcode, indicator_id, r.year_bh]);
             }
             merged++;
         }
@@ -238,7 +238,7 @@ async function refreshSummaryPairs(connection, pairs) {
                 MAX(CASE WHEN r.is_locked=1 THEN 1 ELSE 0 END),
                 NOW()
             FROM kpi_results r
-            JOIN kpi_indicators i ON r.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN departments d ON d.id = i.dept_id
             LEFT JOIN chospital h ON r.hospcode = h.hoscode

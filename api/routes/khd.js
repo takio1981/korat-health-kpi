@@ -11,12 +11,14 @@ const { authenticateToken, isSuperAdmin } = require('../core/auth');
 const { insertIndicatorFromKhd, loadKhdResolver, listKhdMappings, KHD_MAP_COLUMN } = require('../services/khd');
 const { getRemotePool } = require('../db-remote');
 const { notifyLineAction } = require('../core/notify');
-const { requireAction } = require('../core/access');
+const { requireAction, ROLE_SCOPE_OWN_DEPT, deptIdsOf } = require('../core/access');
 const { compareKhdTypes, khdTypeUpdate, khdIndicatorTypes, hostypeSetting } = require('../services/khd-types');
 const { isValidIdentifier } = require('../core/sql');
 const { compareFiscalYears, buildKhdFiscalYearMap, normalizeFiscalYears, invalidFiscalYears } = require('../services/fiscal-years');
 const { compareKhdOrg, khdOrgUpdate, KHD_ORG_PARTS } = require('../services/khd-org');
 const { scheduleSummaryRefresh } = require('../services/summary');
+const { loadKhdYutNames, khdWithYear, compareKhdYearFields, khdYearUpdate } = require('../services/khd-year-fields');
+const { normYear, upsertIndicatorYear, yearsOfIndicators, syncIndicatorYears } = require('../services/indicator-fy');
 const { loadKhdYearReports, matchLocalsToKhd, findKhdForLocals, findRefTargets, refOf, linkOf, notInYearReason } = require('../services/khd-match');
 
 // === Test Telegram (super_admin) ===
@@ -28,6 +30,23 @@ const { loadKhdYearReports, matchLocalsToKhd, findKhdForLocals, findRefTargets, 
 // คีย์ = report_id ↔ kpi_indicators_id ("รหัสอ้างอิง") อย่างเดียว (26 พ.ย. 2569) — table_process ซ้ำกันได้ จึงไม่ใช้จับคู่ (services/khd-match.js)
 const normCode = (s) => String(s ?? '').trim().toLowerCase().replace(/-/g, '_');
 
+// ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ค่าที่แยกตามปีงบเขียนลงแถวของปีงบนั้น (ตัวที่แยกปีแล้ว) — ตัวที่ยังไม่แยกปี = ตารางหลักแบบเดิม
+const { FY_FIELDS, FY_BASE_FIELDS } = require('../services/indicator-fy');
+async function writeIndicatorYearValues(id, yearBh, set, userId) {
+    const [[r]] = await db.query('SELECT fy_scoped FROM kpi_indicators WHERE id = ?', [id]);
+    const yearSet = Object.fromEntries(Object.entries(set).filter(([c]) => FY_FIELDS.includes(c)));
+    const baseSet = Object.fromEntries(Object.entries(set).filter(([c]) => !FY_FIELDS.includes(c)));
+    if (r && Number(r.fy_scoped) === 1 && normYear(yearBh)) {
+        if (Object.keys(yearSet).length) await upsertIndicatorYear(db, Number(id), yearBh, yearSet, userId);
+    } else {
+        for (const [c, v] of Object.entries(yearSet)) if (FY_BASE_FIELDS.includes(c)) baseSet[c] = v;
+    }
+    const cols = Object.keys(baseSet);
+    if (cols.length) await db.query(`UPDATE kpi_indicators SET ${cols.map(c => c + ' = ?').join(', ')} WHERE id = ?`, [...cols.map(c => baseSet[c]), id]);
+}
+// ค่าของปีงบที่เลือก (VIEW kpi_indicators_fy) — ตัวชี้วัดที่ยังไม่แยกปี = ค่าในตารางหลัก
+const yearLocalsSql = (cols) => `SELECT ${cols} FROM kpi_indicators_fy WHERE fiscal_year = ? AND id IN (?)`;
+
 apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, res) => {
     const remoteDb = getRemotePool();
     if (!remoteDb) return res.status(400).json({ success: false, message: 'ไม่ได้ตั้งค่า Remote DB (KHD)' });
@@ -35,6 +54,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
         // ปีงบประมาณที่ใช้เทียบเกณฑ์ — จาก query param หรือ default ปีงบปัจจุบัน (ต.ค. ขึ้นปีใหม่)
         const currentFY = String(currentFiscalYear()); // เวลาไทย (core/fiscal-year)
         const year_bh = req.query.year_bh ? String(req.query.year_bh) : currentFY;
+        if (!normYear(year_bh)) return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง' });
 
         // ตารางหลัก = รายงานของปีงบใน KHD report_fiscal_year_config JOIN reports (24 พ.ย. 2569) — เฉพาะ data_source = 'excel' (key_in)
         // เดิม: reports ทั้งหมดเฉพาะ excel + LENGTH(report_code) = LENGTH(table_process) จับคู่ด้วย table_process (เห็นรายงานทุกปีปนกัน)
@@ -43,18 +63,24 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
         const [fyAllRows] = await remoteDb.query('SELECT DISTINCT report_id, fiscal_year FROM report_fiscal_year_config');
         const khdYearsMap = buildKhdFiscalYearMap(fyAllRows);
 
-        // ดึง kpi_indicators จาก Local (เพิ่ม dept_id, main_indicator_id, upload_excel, เกณฑ์ + data_source/khd_report_id เพื่อ frontend)
+        // ดึงตัวชี้วัดของระบบ = ค่าของปีงบที่เทียบ (VIEW kpi_indicators_fy — ตัวชี้วัดรายปีงบ 30 พ.ย. 2569) + in_year
         const [localRows] = await db.query(`
             SELECT i.id, i.kpi_indicators_name, i.table_process, i.kpi_indicators_code, i.kpi_indicators_id, i.is_active,
                    i.dept_id, i.main_indicator_id, i.upload_excel,
                    i.criterion, i.target_condition, i.data_source, i.khd_report_id,
                    i.r9, i.moph, i.ssj, i.rmw, i.other, i.evaluation_mode, i.required_off_types, i.khd_fiscal_year AS local_fy,
+                   i.in_year, i.fy_scoped, i.weight, i.ceo_policy, i.inspection_kpi, i.yut, i.main_yut, COALESCE(mi.yut_id, i.main_yut) AS yut_id,
                    d.dept_name, mi.main_indicator_name
-            FROM kpi_indicators i
+            FROM kpi_indicators_fy i
             LEFT JOIN departments d ON i.dept_id = d.id
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
+            WHERE i.fiscal_year = ?
             ORDER BY i.id
-        `);
+        `, [year_bh]);
+        // ปีงบของตัวชี้วัดที่แยกปีแล้ว = แถวรายปี (เทียบกับปีงบที่ KHD ตั้ง)
+        const fyMap = await yearsOfIndicators(db, localRows.map(l => l.id));
+        for (const l of localRows) if (Number(l.fy_scoped) === 1) l.local_fy = (fyMap.get(l.id) || []).map(y => y.year).join(',') || null;
+        const yutNames = await loadKhdYutNames(remoteDb);   // main_yut_id ของ KHD → ชื่อ (id ไม่ตรงกับระบบ)
         const khdResolver = await loadKhdResolver(db); // จับคู่กลุ่มงาน/หมวดหมู่หลัก/ยุทธศาสตร์ของแถวที่ยังไม่มีใน Local
         // จับคู่: รหัสอ้างอิง (kpi_indicators_id) = report_id อย่างเดียว (services/khd-match.js) — ที่เหลือมีรหัสที่แนะนำ (suggestions)
         const matched = matchLocalsToKhd(localRows, khdRows);
@@ -70,6 +96,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
         let match = 0, different = 0, missing_local = 0, missing_remote = 0, criteria_different = 0;
         let khd_inactive_count = 0, suggest_disable_count = 0, types_different = 0, hostype_different = 0, fiscal_year_different = 0;
         let dept_different = 0, main_different = 0, org_unmatched = 0, ref_different = 0, ref_conflict = 0;
+        let weight_different = 0, extra_types_different = 0, yut_different = 0, local_not_in_year = 0, upload_suggest = 0, local_other_years = 0;
 
         // Helper: ถ้า KHD report inactive (=0) แต่ Local ยัง upload_excel=0 → suggest = ปิด upload_excel
         const computeSuggest = (khdIsActive, localUploadExcel) => {
@@ -113,7 +140,14 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                 const fyCmp = compareFiscalYears(local.local_fy, khdYearsMap.get(khd.report_id));
                 if (fyCmp.fiscal_year_match === false) fiscal_year_different++;
                 // กลุ่มงาน + หมวดหมู่หลัก (11 พ.ย. 2569) — services/khd-org.js (ตัวจับคู่ค่าข้อความ KHD → id ของระบบ)
-                const orgCmp = compareKhdOrg(khdResolver, khd, local);
+                const orgCmp = compareKhdOrg(khdResolver, khdWithYear(khd, fyConfig, yutNames), local);   // หมวดหมู่หลักของปีงบ (report_fiscal_year_config) มาก่อน
+                // ค่ารายปีเพิ่มเติม (30 พ.ย. 2569): อยู่ในปีงบ, น้ำหนัก, ceo_policy/inspection_kpi/yut, ยุทธศาสตร์ (main_yut_id), upload_excel
+                const yearCmp = compareKhdYearFields(khd, fyConfig, local, { resolver: khdResolver, yutNames });
+                if (!yearCmp.in_year_match) local_not_in_year++;
+                if (yearCmp.weight_match === false) weight_different++;
+                if (!yearCmp.extra_types_match) extra_types_different++;
+                if (yearCmp.yut_match === false) yut_different++;
+                if (yearCmp.suggest_disable_by_upload) upload_suggest++;
                 if (orgCmp.dept_match === false) dept_different++;
                 if (orgCmp.main_match === false) main_different++;
                 if (orgCmp.khd_dept_status === 'unmatched' || orgCmp.khd_main_status === 'unmatched') org_unmatched++;
@@ -136,6 +170,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                     ...typeCmp,
                     ...fyCmp,
                     ...orgCmp,
+                    ...yearCmp,
                     ...refFields(khd, local),
                     local_main_indicator_name: local.main_indicator_name || null,
                     suggest_disable_upload: suggest
@@ -181,7 +216,8 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                 status: 'missing_local',
                 khd_report_id: khd.report_id, khd_name: khd.report_name, khd_dept: khd.dept, khd_main_yut: khd.main_yut,
                 khd_main_indicator: khd.main_indicator || null,
-                khd_resolved: khdResolver.resolveIndicator(khd),
+                khd_resolved: khdResolver.resolveIndicator(khdWithYear(khd, fyConfig, yutNames)),
+                khd_upload_excel: Number(khd.upload_excel) ? 1 : 0, khd_weight: fyConfig && fyConfig.weight != null ? fyConfig.weight : (khd.weight ?? null),
                 // ประเภทตัวชี้วัด/หน่วยบริการของ KHD (แสดงในรายการที่ยังไม่มีใน Local — เพิ่มเข้าระบบแล้วได้ค่าเหล่านี้)
                 khd_types: khdIndicatorTypes(khd, fyConfig), khd_eval_mode: hostypeSetting(khd.evaluation_mode, khd.required_off_types).mode,
                 khd_off_types: hostypeSetting(khd.evaluation_mode, khd.required_off_types).types,
@@ -205,6 +241,8 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
         const localHdc = matched.unmatchedLocals.filter(l => String(l.data_source || '').trim().toLowerCase() === 'hdc');
         for (const local of matched.unmatchedLocals) {
             if (localHdc.includes(local)) continue;
+            // ตัวชี้วัดที่ไม่อยู่ในปีงบนี้ของระบบด้วย = ตัวชี้วัดของปีอื่น (ไม่ใช่ความต่าง — 30 พ.ย. 2569)
+            if (Number(local.in_year) !== 1) { local_other_years++; continue; }
             const otherYears = [...new Set([refOf(local), linkOf(local)].filter(x => x !== null).flatMap(id => khdYearsMap.get(id) || []))].sort();
             const sug = matched.suggestions.get(local), taken = matched.refTaken.get(local);
             if (sug) ref_different++;
@@ -241,6 +279,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                 khd_inactive: khd_inactive_count, suggest_disable: suggest_disable_count,
                 criteria_different, types_different, hostype_different, fiscal_year_different,
                 dept_different, main_different, org_unmatched, year_bh,
+                weight_different, extra_types_different, yut_different, local_not_in_year, upload_suggest, local_other_years,
                 // ตารางหลัก = รายงานของปีงบใน KHD (24 พ.ย. 2569)
                 khd_year_total: khdRows.length,
                 khd_year_active: [...fyConfigMap.values()].filter(f => !(f.is_active === 0 || f.is_active === '0')).length,
@@ -293,7 +332,7 @@ apiRouter.post('/indicators/apply-khd-criteria', authenticateToken, requireActio
     const fmt = (v) => (v === null || v === undefined || String(v).trim() === '') ? null
         : (Number.isFinite(Number(v)) ? String(Number(v)) : String(v).trim());
     try {
-        const [locals] = await db.query('SELECT id, kpi_indicators_name, table_process, criterion, target_condition FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, table_process, criterion, target_condition'), [yearBh, ids]);   // ค่าของปีงบที่เลือก
         // จับคู่เดียวกับ GET /report-compare: รายงานของปีงบ (report_fiscal_year_config) ด้วยรหัสอ้างอิง → khd_report_id → table_process (24 พ.ย. 2569)
         const found = await findKhdForLocals(remoteDb, db, ids, yearBh);
         const updated = [], skipped = [];
@@ -309,7 +348,7 @@ apiRouter.post('/indicators/apply-khd-criteria', authenticateToken, requireActio
             const cond = eff.target_condition ? String(eff.target_condition) : null;
             if (criterion === null) { skipped.push({ id: l.id, reason: 'KHD ไม่มีเกณฑ์' }); continue; }
             if (fmt(l.criterion) === criterion && String(l.target_condition || '') === String(cond || '')) { skipped.push({ id: l.id, reason: 'ตรงกันอยู่แล้ว' }); continue; }
-            await db.query('UPDATE kpi_indicators SET criterion = ?, target_condition = ? WHERE id = ?', [criterion, cond, l.id]);
+            await writeIndicatorYearValues(l.id, yearBh, { criterion, target_condition: cond }, req.user.userId);
             updated.push({ id: l.id, name: l.kpi_indicators_name, before: { criterion: l.criterion, target_condition: l.target_condition }, after: { criterion, target_condition: cond } });
         }
         await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
@@ -332,8 +371,7 @@ apiRouter.post('/indicators/apply-khd-types', authenticateToken, requireAction('
     if (parts.length === 0) return res.status(400).json({ success: false, message: 'กรุณาระบุสิ่งที่จะปรับ (ประเภทตัวชี้วัด / ประเภทหน่วยบริการ)' });
     const yearBh = req.body?.year_bh ? String(req.body.year_bh) : String(currentFiscalYear());
     try {
-        const [locals] = await db.query(`SELECT id, kpi_indicators_name, table_process, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types
-            FROM kpi_indicators WHERE id IN (?)`, [ids]);
+        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, table_process, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types'), [yearBh, ids]);
         const found = await findKhdForLocals(remoteDb, db, ids, yearBh);   // จับคู่เดียวกับ GET /report-compare (24 พ.ย. 2569)
         const updated = [], skipped = [];
         let hostypeChanged = false;
@@ -350,7 +388,7 @@ apiRouter.post('/indicators/apply-khd-types', authenticateToken, requireAction('
                 continue;
             }
             const cols = Object.keys(set);
-            await db.query(`UPDATE kpi_indicators SET ${cols.map(c => c + ' = ?').join(', ')} WHERE id = ?`, [...cols.map(c => set[c]), l.id]);
+            await writeIndicatorYearValues(l.id, yearBh, set, req.user.userId);   // ประเภทตัวชี้วัด = รายปี, ประเภทหน่วยบริการ = ตารางหลัก
             if ('evaluation_mode' in set) hostypeChanged = true;
             updated.push({ id: l.id, name: l.kpi_indicators_name, before: Object.fromEntries(cols.map(c => [c, l[c]])), after: set });
         }
@@ -376,18 +414,19 @@ apiRouter.post('/indicators/apply-khd-org', authenticateToken, requireAction('kp
     if (parts.length === 0) return res.status(400).json({ success: false, message: 'กรุณาระบุสิ่งที่จะปรับ (กลุ่มงาน / หมวดหมู่หลัก)' });
     const yearBh = req.body?.year_bh ? String(req.body.year_bh) : String(currentFiscalYear());
     try {
-        const [locals] = await db.query('SELECT id, kpi_indicators_name, table_process, dept_id, main_indicator_id FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, table_process, dept_id, main_indicator_id'), [yearBh, ids]);
         const found = await findKhdForLocals(remoteDb, db, ids, yearBh);   // จับคู่เดียวกับ GET /report-compare (24 พ.ย. 2569)
         const resolver = await loadKhdResolver(db);
+        const yutNames = await loadKhdYutNames(remoteDb);
         const updated = [], skipped = [];
         for (const l of locals) {
             const m = found.get(Number(l.id));
             if (!m) { skipped.push({ id: l.id, reason: notInYearReason(yearBh) }); continue; }
-            const khd = m.khd;
+            const khd = khdWithYear(m.khd, m.fy, yutNames);   // หมวดหมู่หลักของปีงบ (report_fiscal_year_config) มาก่อน
             const { set, reason } = khdOrgUpdate(resolver, khd, l, parts);
             const cols = Object.keys(set);
             if (!cols.length) { skipped.push({ id: l.id, reason }); continue; }
-            await db.query(`UPDATE kpi_indicators SET ${cols.map(c => c + ' = ?').join(', ')} WHERE id = ?`, [...cols.map(c => set[c]), l.id]);
+            await writeIndicatorYearValues(l.id, yearBh, set, req.user.userId);   // หมวดหมู่หลัก = รายปี, กลุ่มงาน = ตารางหลัก
             updated.push({ id: l.id, name: l.kpi_indicators_name, before: Object.fromEntries(cols.map(c => [c, l[c]])), after: set, ...(reason ? { note: reason } : {}) });
         }
         if (updated.length) {
@@ -413,7 +452,9 @@ apiRouter.post('/indicators/apply-khd-fiscal-year', authenticateToken, requireAc
     if (ids.length === 0) return res.status(400).json({ success: false, message: 'กรุณาเลือกตัวชี้วัด' });
     const yearBh = req.body?.year_bh ? String(req.body.year_bh) : String(currentFiscalYear());
     try {
-        const [locals] = await db.query('SELECT id, kpi_indicators_name, table_process, khd_fiscal_year FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const [locals] = await db.query('SELECT id, kpi_indicators_name, table_process, khd_fiscal_year, fy_scoped FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const fyRows = await yearsOfIndicators(db, ids);   // ตัวที่แยกปีแล้ว: ปีงบ = แถวรายปี
+        for (const l of locals) if (Number(l.fy_scoped) === 1) l.khd_fiscal_year = (fyRows.get(l.id) || []).map(y => y.year).join(',') || null;
         const found = await findKhdForLocals(remoteDb, db, ids, yearBh);   // จับคู่เดียวกับ GET /report-compare (24 พ.ย. 2569)
         let yearsMap = new Map();
         const rids = [...new Set([...found.values()].map(m => m.khd.report_id))];
@@ -431,7 +472,9 @@ apiRouter.post('/indicators/apply-khd-fiscal-year', authenticateToken, requireAc
             if (cmp.fiscal_year_match) { skipped.push({ id: l.id, reason: 'ตรงกันอยู่แล้ว' }); continue; }
             const after = cmp.khd_fiscal_years.join(',');
             await db.query('UPDATE kpi_indicators SET khd_fiscal_year = ? WHERE id = ?', [after, l.id]);
-            updated.push({ id: l.id, name: l.kpi_indicators_name, before: l.khd_fiscal_year, after });
+            // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ตัวที่แยกปีแล้ว = ปีงบที่อยู่จริง (แถวรายปี) ตาม KHD — ปีที่มีผลงานแล้วเอาออกไม่ได้
+            const sync = Number(l.fy_scoped) === 1 ? await syncIndicatorYears(db, l.id, cmp.khd_fiscal_years, 'replace', req.user.userId) : null;
+            updated.push({ id: l.id, name: l.kpi_indicators_name, before: l.khd_fiscal_year, after, ...(sync ? { years: sync } : {}) });
         }
         await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
             [req.user.userId, 'APPLY_KHD_FISCAL_YEAR', 'kpi_indicators', JSON.stringify({ updated, skipped }).slice(0, 60000), req.ip]);
@@ -478,6 +521,63 @@ apiRouter.post('/indicators/apply-khd-ref', authenticateToken, requireAction('kp
     }
 });
 
+// POST /indicators/apply-khd-year { ids?, year_bh } — ดึงค่าทั้งปีงบจาก KHD report_fiscal_year_config (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ)
+// ตัวชี้วัดที่จับคู่กับรายงานของปีงบได้ (รหัสอ้างอิง = report_id — ตัวจับคู่เดียวกับ GET /report-compare) → เขียนแถวรายปีของปีงบนั้นครบทุกช่อง:
+//   สถานะใช้งาน, เกณฑ์ + เงื่อนไข, r9/moph/ssj/rmw, ceo_policy/inspection_kpi/yut, น้ำหนัก, ยุทธศาสตร์ (main_yut_id → ชื่อ → ตัวจับคู่), หมวดหมู่หลัก
+//   ช่องที่ KHD ไม่ระบุ/จับคู่ไม่ได้ = คงค่าเดิม | ไม่อยู่ในปีงบของ KHD = ไม่แตะ (คืนใน not_in_khd ให้ผู้ดูแลพิจารณาเอาออกจากปีงบเอง)
+//   ids ว่าง = ทุกตัวชี้วัดที่จับคู่ได้ในปีงบนั้น (ROLE_SCOPE_OWN_DEPT = เฉพาะกลุ่มงานตัวเอง)
+apiRouter.post('/indicators/apply-khd-year', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
+    const remoteDb = getRemotePool();
+    if (!remoteDb) return res.status(400).json({ success: false, message: 'ไม่ได้ตั้งค่า Remote DB (KHD)' });
+    const yearBh = normYear(req.body?.year_bh || currentFiscalYear());
+    if (!yearBh) return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง' });
+    let ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0))] : [];
+    const fmt = (v) => (v === null || v === undefined || String(v).trim() === '') ? null
+        : (Number.isFinite(Number(v)) ? String(Number(v)) : String(v).trim());
+    try {
+        const ownDept = ROLE_SCOPE_OWN_DEPT.includes(req.user.role) && req.user.deptId != null ? deptIdsOf(req.user) : null;
+        if (!ids.length) {
+            const [all] = ownDept ? await db.query('SELECT id FROM kpi_indicators WHERE dept_id IN (?)', [ownDept]) : await db.query('SELECT id FROM kpi_indicators');
+            ids = all.map(r => r.id);
+        } else if (ownDept) {
+            const [own] = await db.query('SELECT id FROM kpi_indicators WHERE id IN (?) AND dept_id IN (?)', [ids, ownDept]);
+            if (own.length !== ids.length) return res.status(403).json({ success: false, message: 'แก้ได้เฉพาะตัวชี้วัดของกลุ่มงานตัวเอง' });
+        }
+        if (!ids.length) return res.json({ success: true, message: 'ไม่มีตัวชี้วัด', updated: [], skipped: [], not_in_khd: [], year_bh: yearBh });
+        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, in_year, ' + FY_FIELDS.join(', ')), [yearBh, ids]);
+        const found = await findKhdForLocals(remoteDb, db, ids, yearBh);
+        const resolver = await loadKhdResolver(db);
+        const yutNames = await loadKhdYutNames(remoteDb);
+        const updated = [], skipped = [], notInKhd = [];
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+            for (const l of locals) {
+                const m = found.get(Number(l.id));
+                if (!m) { if (Number(l.in_year) === 1) notInKhd.push({ id: l.id, name: l.kpi_indicators_name }); continue; }
+                const set = khdYearUpdate(m.khd, m.fy, { resolver, yutNames, criterionOf: fmt });
+                const changed = Object.keys(set).filter(c => String(l[c] ?? '') !== String(set[c] ?? ''));
+                if (!changed.length && Number(l.in_year) === 1) { skipped.push({ id: l.id, reason: 'ตรงกันอยู่แล้ว' }); continue; }
+                await upsertIndicatorYear(conn, Number(l.id), yearBh, { ...set, khd_synced_at: true }, req.user.userId);
+                updated.push({ id: l.id, name: l.kpi_indicators_name, report_id: m.khd.report_id, added_to_year: Number(l.in_year) !== 1,
+                    before: Object.fromEntries(changed.map(c => [c, l[c] ?? null])), after: Object.fromEntries(changed.map(c => [c, set[c]])) });
+            }
+            await conn.commit();
+        } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+        if (updated.length) {
+            const [pairs] = await db.query('SELECT DISTINCT indicator_id, year_bh FROM kpi_summary WHERE year_bh = ? AND indicator_id IN (?)', [yearBh, updated.map(u => u.id)]);
+            scheduleSummaryRefresh(pairs);   // ชื่อหมวดหมู่หลักของปีงบใน kpi_summary
+        }
+        await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
+            [req.user.userId, 'APPLY_KHD_YEAR', 'kpi_indicator_fiscal_year', JSON.stringify({ year_bh: yearBh, updated, skipped: skipped.length, not_in_khd: notInKhd }).slice(0, 60000), req.ip]);
+        res.json({ success: true, year_bh: yearBh, updated, skipped, not_in_khd: notInKhd,
+            message: `ดึงค่าปีงบ ${yearBh} จาก KHD ${updated.length} ตัวชี้วัด` + (skipped.length ? ` (ตรงกันอยู่แล้ว ${skipped.length})` : '')
+                + (notInKhd.length ? ` · ไม่อยู่ในปีงบ ${yearBh} ของ KHD ${notInKhd.length} ตัว` : '') });
+    } catch (e) {
+        res.status(500).json({ success: false, message: e.message });
+    }
+});
+
 // POST /indicators/set-fiscal-year { ids, years, mode } — ตั้งปีงบประมาณของตัวชี้วัดเอง (เช่น ตัวที่ "ไม่ระบุปีงบ" / ไม่มีใน KHD) — 9 พ.ย. 2569
 // years = ['2570', …] (ว่าง = ล้าง) | mode 'replace' (ค่าตั้งต้น) = แทนที่, 'add' = เพิ่มต่อจากปีเดิม
 apiRouter.post('/indicators/set-fiscal-year', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
@@ -491,13 +591,17 @@ apiRouter.post('/indicators/set-fiscal-year', authenticateToken, requireAction('
     const mode = req.body?.mode === 'add' ? 'add' : 'replace';
     if (mode === 'add' && normalizeFiscalYears(years) === null) return res.status(400).json({ success: false, message: 'กรุณาเลือกปีงบประมาณที่จะเพิ่ม' });
     try {
-        const [locals] = await db.query('SELECT id, kpi_indicators_name, khd_fiscal_year FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const [locals] = await db.query('SELECT id, kpi_indicators_name, khd_fiscal_year, fy_scoped FROM kpi_indicators WHERE id IN (?)', [ids]);
+        const fyRows = await yearsOfIndicators(db, ids);
+        for (const l of locals) if (Number(l.fy_scoped) === 1) l.khd_fiscal_year = (fyRows.get(l.id) || []).map(y => y.year).join(',') || null;
         const updated = [];
         for (const l of locals) {
             const after = normalizeFiscalYears(mode === 'add' ? [...String(l.khd_fiscal_year || '').split(','), ...years] : years);
             if ((normalizeFiscalYears(l.khd_fiscal_year) || null) === after) continue;
             await db.query('UPDATE kpi_indicators SET khd_fiscal_year = ? WHERE id = ?', [after, l.id]);
-            updated.push({ id: l.id, name: l.kpi_indicators_name, before: l.khd_fiscal_year, after });
+            // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ตัวที่แยกปีแล้ว = เพิ่ม/เอาออกแถวรายปีตามปีที่ตั้ง (ปีที่มีผลงานแล้วเอาออกไม่ได้)
+            const sync = Number(l.fy_scoped) === 1 && after ? await syncIndicatorYears(db, l.id, after.split(','), 'replace', req.user.userId) : null;
+            updated.push({ id: l.id, name: l.kpi_indicators_name, before: l.khd_fiscal_year, after, ...(sync ? { years: sync } : {}) });
         }
         await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
             [req.user.userId, 'SET_FISCAL_YEAR', 'kpi_indicators', JSON.stringify({ mode, years, updated }).slice(0, 60000), req.ip]);

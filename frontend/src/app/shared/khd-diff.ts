@@ -2,11 +2,20 @@
 // 1 แถว = 1 หัวข้อที่ต่างกันของตัวชี้วัด 1 ตัว (ชื่อ / เกณฑ์ / ประเภทตัวชี้วัด / ประเภทหน่วยบริการ / กลุ่มงาน / หมวดหมู่หลัก / สถานะใน KHD)
 import { KHD_TYPE_KEYS, KHD_TYPE_LABEL, typesText, hostypeText } from './khd-types';
 
-export type KhdDiffKind = 'ref' | 'name' | 'table_process' | 'criteria' | 'types' | 'hostype' | 'fiscal_year' | 'dept' | 'main' | 'status';
+// 30 พ.ย. 2569 (ตัวชี้วัดรายปีงบ — ค่าจาก KHD report_fiscal_year_config): in_year / weight / extra_types / yut → "ดึงค่าทั้งปีงบจาก KHD", upload → ปิดส่งออก KHD
+export type KhdDiffKind = 'ref' | 'name' | 'table_process' | 'criteria' | 'types' | 'hostype' | 'fiscal_year' | 'dept' | 'main' | 'status'
+  | 'in_year' | 'weight' | 'extra_types' | 'yut' | 'upload';
 export const KHD_DIFF_KIND_LABEL: Record<KhdDiffKind, string> = {
   ref: 'รหัสอ้างอิง', name: 'ชื่อตัวชี้วัด', table_process: 'table_process', criteria: 'เกณฑ์', types: 'ประเภทตัวชี้วัด', hostype: 'ประเภทหน่วยบริการ', fiscal_year: 'ปีงบประมาณ',
   dept: 'กลุ่มงาน', main: 'หมวดหมู่หลัก', status: 'สถานะใน KHD',
+  in_year: 'อยู่ในปีงบ', weight: 'น้ำหนัก', extra_types: 'ประเภทเพิ่มเติม', yut: 'ยุทธศาสตร์', upload: 'KHD อัปโหลด Excel เอง',
 };
+/** หัวข้อที่ปรับด้วย "ดึงค่าทั้งปีงบจาก KHD" (POST /indicators/apply-khd-year) */
+export const KHD_YEAR_KINDS: KhdDiffKind[] = ['in_year', 'weight', 'extra_types', 'yut'];
+const EXTRA_TYPE_LABEL: Record<string, string> = { ceo_policy: 'นโยบายผู้บริหาร', inspection_kpi: 'ตรวจราชการ', yut: 'ยุทธศาสตร์ (yut)' };
+export function extraTypesText(t: any): string {
+  return Object.keys(EXTRA_TYPE_LABEL).filter(k => Number(t?.[k]) === 1).map(k => EXTRA_TYPE_LABEL[k]).join(', ') || 'ไม่มี';
+}
 
 export interface KhdDiffRow {
   id: number; name: string; table_process: string;
@@ -55,6 +64,9 @@ export interface KhdDiffContext {
   /** ชื่อกลุ่มงาน / หมวดหมู่หลักของระบบจาก id (ค่าปัจจุบันของตัวชี้วัด) */
   deptName?: (id: any) => string;
   mainName?: (id: any) => string;
+  /** ยุทธศาสตร์ของระบบจาก id + ปีงบที่เทียบ (30 พ.ย. 2569) */
+  yutName?: (id: any) => string;
+  yearBh?: string;
 }
 
 // ===== กลุ่มงาน / หมวดหมู่หลัก (11 พ.ย. 2569) — backend แปลงค่าข้อความของ KHD เป็น id ของระบบ (khd_dept_id / khd_main_id + สถานะการจับคู่) =====
@@ -191,6 +203,24 @@ export function buildKhdDiffRows(indicators: any[], ctx: KhdDiffContext): KhdDif
       rows.push({ ...base, kind: part,
         local: (localId ? (nameOf?.(localId) || '#' + localId) : '') || 'ไม่ระบุ',
         khd: k['khd_' + part + '_name'] || '-', detail: khdOrgDetail(k, part) });
+    }
+    // ค่ารายปีงบ (30 พ.ย. 2569) — มาจาก GET /report-compare (ฝั่งระบบ = ค่าของปีงบที่เทียบ)
+    if (k.in_year_match === false) {
+      rows.push({ ...base, kind: 'in_year', local: 'ไม่อยู่ในปีงบ ' + (ctx.yearBh || ''), khd: 'อยู่ในปีงบ ' + (ctx.yearBh || ''), detail: 'ดึงค่าทั้งปีงบจาก KHD = เพิ่มเข้าปีงบด้วยค่าของ KHD' });
+    }
+    if (k.weight_match === false) {
+      rows.push({ ...base, kind: 'weight', local: k.local_weight ?? 'ไม่ระบุ', khd: String(k.khd_weight), detail: '' });
+    }
+    if (k.extra_types_match === false) {
+      rows.push({ ...base, kind: 'extra_types', local: extraTypesText(k.local_extra_types), khd: extraTypesText(k.khd_extra_types), detail: '' });
+    }
+    if (k.yut_match === false) {
+      const nameOf = ctx.yutName;
+      rows.push({ ...base, kind: 'yut', local: (k.local_yut_id ? (nameOf?.(k.local_yut_id) || '#' + k.local_yut_id) : 'ไม่ระบุ'),
+        khd: k.khd_yut_value || '-', detail: 'main_yut_id ของ KHD ' + (k.khd_main_yut_id ?? '-') });
+    }
+    if (k.suggest_disable_by_upload) {
+      rows.push({ ...base, kind: 'upload', local: 'ส่งออก KHD อยู่', khd: 'ผู้ดูแลอัปโหลด Excel ขึ้น KHD เอง (upload_excel = 1)', detail: 'แนะนำปิดส่งออก KHD (กันทับค่าที่อัปโหลด)' });
     }
     if (k.khd_is_active === 0 || k.khd_is_active === '0') {
       const exporting = !(it.upload_excel === 1 || it.upload_excel === '1');

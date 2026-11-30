@@ -12,6 +12,7 @@ const { FISCAL_ORD_SQL } = require('../services/review-status');
 const { apiRouter } = require('../core/router');
 const { authenticateToken, isAdmin, isSuperAdmin } = require('../core/auth');
 const { baseKey, loadBaseValues, loadPrevYearData, refreshKpiSummaryForIndicatorYears, scheduleSummaryRefresh, withSummaryLock } = require('../services/summary');
+const { ensureIndicatorInYear } = require('../services/indicator-fy');
 const { formulaOk, needsCustomValues, varKeysOf } = require('../services/formula-vars');
 const { isManualResult, isManualPct, manualKey, loadManualValues, normalizeManualPct, MANUAL_RESULT_KEY, MANUAL_PCT_KEY } = require('../services/manual-result');
 const { getUserAuditInfo, logKpiSaveAudit } = require('../services/kpi-audit');
@@ -169,7 +170,7 @@ apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
                 MIN(ht.hostypename) AS hostypename,
                 MIN(dist.distname) AS distname
             FROM kpi_results r
-            JOIN kpi_indicators i ON r.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN departments d ON d.id = i.dept_id
             LEFT JOIN chospital h ON r.hospcode = h.hoscode
@@ -264,11 +265,12 @@ apiRouter.get('/bulk-add-kpi/preview', authenticateToken, isAdmin, async (req, r
     const dept_id = req.query.dept_id;
     if (!year_bh) return res.status(400).json({ success: false, message: 'กรุณาเลือกปีงบประมาณ' });
     try {
-        let indWhere = 'WHERE is_active = 1';
-        const indParams = [];
+        // ตัวชี้วัดของปีงบนั้น (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ: สถานะ/เป้าหมายตั้งต้นของปีนั้น, ไม่อยู่ในปีงบ = ไม่เพิ่ม)
+        let indWhere = 'WHERE fiscal_year = ? AND is_active = 1';
+        const indParams = [String(year_bh)];
         const filterDeptId = req.user.role === 'admin_ssj' ? req.user.deptId : (dept_id || null);
         if (filterDeptId) { indWhere += ' AND dept_id = ?'; indParams.push(filterDeptId); }
-        const [indicators] = await db.query(`SELECT id, evaluation_mode, required_off_types FROM kpi_indicators ${indWhere}`, indParams);
+        const [indicators] = await db.query(`SELECT id, evaluation_mode, required_off_types FROM kpi_indicators_fy ${indWhere}`, indParams);
         const [hospitals] = await db.query("SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18')");
         const [existing] = await db.query('SELECT indicator_id, hospcode FROM kpi_results WHERE year_bh = ? GROUP BY indicator_id, hospcode', [year_bh]);
         const existSet = new Set(existing.map(r => `${r.indicator_id}_${r.hospcode}`));
@@ -306,11 +308,12 @@ apiRouter.post('/bulk-add-kpi', authenticateToken, isAdmin, async (req, res) => 
     if (!year_bh) return res.status(400).json({ success: false, message: 'กรุณาเลือกปีงบประมาณ' });
     try {
         // admin_ssj → กรองเฉพาะ dept ตัวเอง, super_admin → ทั้งหมดหรือตาม dept_id
-        let indWhere = 'WHERE is_active = 1';
-        const indParams = [];
+        // ตัวชี้วัดของปีงบนั้น (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ: สถานะ/เป้าหมายตั้งต้นของปีนั้น, ไม่อยู่ในปีงบ = ไม่เพิ่ม)
+        let indWhere = 'WHERE fiscal_year = ? AND is_active = 1';
+        const indParams = [String(year_bh)];
         const filterDeptId = req.user.role === 'admin_ssj' ? req.user.deptId : (dept_id || null);
         if (filterDeptId) { indWhere += ' AND dept_id = ?'; indParams.push(filterDeptId); }
-        const [indicators] = await db.query(`SELECT id, target_percentage, evaluation_mode, required_off_types FROM kpi_indicators ${indWhere}`, indParams);
+        const [indicators] = await db.query(`SELECT id, target_percentage, evaluation_mode, required_off_types FROM kpi_indicators_fy ${indWhere}`, indParams);
         // ดึงเฉพาะ รพ., สสอ., รพ.สต. (hostype 05,06,07,18) — กรองแคบลงต่อตัวชี้วัดด้วย resolveIndicatorHostypes() ด้านล่าง
         const [hospitals] = await db.query("SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18')");
         if (indicators.length === 0) return res.json({ success: true, message: 'ไม่มีตัวชี้วัดที่ active', inserted: 0, skipped: 0 });
@@ -764,6 +767,18 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
             for (const row of updates) {
                 if (!qSet.has(Number(row.indicator_id))) continue;
                 for (const m of months) if (!kpiFormula.isQuarterEntryMonth('quarter', m.val)) row[m.col] = '';
+            }
+            // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): เพิ่มตัวชี้วัดให้หน่วยบริการในปีงบที่ตัวชี้วัดยังไม่อยู่ = เพิ่มตัวชี้วัดเข้าปีงบนั้นด้วย
+            // (ค่าของปี = คัดลอกจากปีก่อนหน้า → ตารางหลัก) — เฉพาะตัวที่แยกปีแล้ว (fy_scoped) ตัวแบบเดิมใช้ค่าหลักทุกปีอยู่แล้ว
+            const byYear = new Map();
+            for (const row of updates) {
+                const y = String(row.year_bh || '');
+                if (!byYear.has(y)) byYear.set(y, new Set());
+                byYear.get(y).add(Number(row.indicator_id));
+            }
+            for (const [y, ids] of byYear) {
+                const [scoped] = ids.size ? await connection.query('SELECT id FROM kpi_indicators WHERE fy_scoped = 1 AND id IN (?)', [[...ids]]) : [[]];
+                if (scoped.length) await ensureIndicatorInYear(connection, scoped.map(r => r.id), y, user.userId);
             }
         }
 

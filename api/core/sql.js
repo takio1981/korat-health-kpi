@@ -6,13 +6,19 @@
 // ยกเว้น: หน้าจัดการตัวชี้วัด (GET /indicators?include_inactive=1), เครื่องมือจัดการข้อมูล (kpi-results/manage,
 // db-compare, report-compare, export-debug) และประวัติ (kpi-replies, audit logs, digest)
 // กรองตอน "อ่าน" (ไม่ใช่ตอนสร้าง kpi_summary) → เปิด/ปิดตัวชี้วัดแล้วมีผลทันทีโดยไม่ต้อง refresh summary
-const activeIndicatorSql = (col) => `${col} IN (SELECT id FROM kpi_indicators WHERE is_active = 1)`;
+// yearExpr (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ปีของแถว เช่น 's.year_bh' / '?' → ใช้สถานะของปีนั้นจาก VIEW kpi_indicators_fy (ไม่อยู่ในปีงบ = ไม่แสดง)
+// ไม่ส่ง = สถานะในตารางหลักแบบเดิม (ใช้เฉพาะจุดที่ไม่มีปีจริงๆ)
+const activeIndicatorSql = (col, yearExpr) => yearExpr
+    ? `EXISTS (SELECT 1 FROM kpi_indicators_fy fa WHERE fa.id = ${col} AND fa.fiscal_year = ${yearExpr} AND fa.is_active = 1)`
+    : `${col} IN (SELECT id FROM kpi_indicators WHERE is_active = 1)`;
 
 // เงื่อนไขเป้าหมาย (target_condition: GTE/GT/LTE/LT/EQ) ฝั่ง SQL — ต้องให้ผลตรงกับ kpi-target.js (hasTarget/evaluateTarget) — 22 ต.ค. 2569
 // เดิมทุกจุดนับ "ผ่าน" ด้วย last_actual >= target_value อย่างเดียว ตัวชี้วัด "ยิ่งน้อยยิ่งดี" (≤ / <) จึงนับผิดทั้งระบบ
 // condExpr: i.target_condition เมื่อ JOIN kpi_indicators อยู่แล้ว ไม่งั้นใช้ targetCondOf('s') (subquery ตาม indicator_id)
 // ⚠️ ห้ามใส่ "?" ในข้อความ SQL (mysql2 ตีความเป็น placeholder) — ใช้ {0,1}
-const targetCondOf = (alias) => `(SELECT ti.target_condition FROM kpi_indicators ti WHERE ti.id = ${alias}.indicator_id)`;
+// เงื่อนไขของปีงบของแถว (alias.year_bh) — 30 พ.ย. 2569
+const targetCondOf = (alias, yearExpr = `${alias}.year_bh`) =>
+    `(SELECT ti.target_condition FROM kpi_indicators_fy ti WHERE ti.id = ${alias}.indicator_id AND ti.fiscal_year = ${yearExpr})`;
 const _tDec = (col) => `CAST(NULLIF(TRIM(${col}),'') AS DECIMAL(20,4))`;
 const _tCond = (condExpr) => `UPPER(TRIM(COALESCE(${condExpr},'')))`;
 // มีเป้าหมาย: GTE/GT (และไม่ได้ตั้ง) = เป้าหมาย > 0 (วิธีเดิม) | LTE/LT/EQ = เป้าหมายเป็นตัวเลข ≥ 0

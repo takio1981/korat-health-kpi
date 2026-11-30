@@ -324,6 +324,21 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - Dashboard filter `indicator_off_type`: SQL `(i.evaluation_mode='all_required' OR i.required_off_types LIKE '%"CODE"%')`
 - Dashboard badge: `evaluation_mode='all_required'` → "ทุกประเภท" (purple) | `'any_one'` + codes → ชื่อประเภท (cyan)
 
+### ตัวชี้วัดรายปีงบ (30 พ.ย. 2569 — ผู้ใช้สั่ง: แยกตัวชี้วัดตามปีงบเหมือน KHD report_fiscal_year_config)
+- ผู้ใช้เลือก: ตารางค่ารายปีคู่ตารางเดิม, แยกครบตาม KHD, มีผลทั้งระบบ, ตั้งต้นจากค่าปัจจุบัน + ปุ่มดึงจาก KHD, ไม่มีแถวของปี = ไม่อยู่ในปีงบ, upload_excel ของ KHD = เทียบ + แนะนำปิดส่งออก
+- `kpi_indicators` = ข้อมูลหลัก (ชื่อ, table_process, สูตร, กลุ่มงาน, ประเภทหน่วยบริการ) + ค่าตั้งต้น + `fy_scoped` | `kpi_indicator_fiscal_year` (indicator_id, fiscal_year UNIQUE) = is_active, criterion, target_condition, target_percentage, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, yut, main_yut, main_indicator_id, weight, khd_synced_at (NULL = ค่าหลัก)
+  + `kpi_fiscal_years` (ทะเบียน 2400–3100) + **VIEW `kpi_indicators_fy`** (ALGORITHM=MERGE; คอลัมน์เดิมทุกตัว + fiscal_year, in_year, has_fy_row, ค่าเฉพาะรายปี) — สร้างใหม่เฉพาะเมื่อคอลัมน์ของ kpi_indicators เปลี่ยน (`rebuildIndicatorFyView` ท้ายบล็อก migration)
+- กฎ is_active: มีแถวของปี = ค่าแถว | fy_scoped = 1 ไม่มีแถว = 0 (ไม่อยู่ในปีงบ) | fy_scoped = 0 (ยังไม่แยกปี) = ค่าหลักทุกปี
+- **ทุกคิวรีที่มีปีงบต้องใช้ `JOIN kpi_indicators_fy i ON i.id = x.indicator_id AND i.fiscal_year = x.year_bh`** (หรือ `i.fiscal_year = ?`), `activeIndicatorSql(col, yearExpr)` / `targetCondOf(alias)` / `addItypeFilter(…, yearExpr)` — ห้าม JOIN kpi_indicators ตรงเมื่อมีปี (จะอ่านค่าผิดปี)
+- `services/indicator-fy.js`: upsertIndicatorYear / ensureIndicatorInYear (ตัวที่ยังไม่แยกปี = ตั้งต้นปีที่มีข้อมูลก่อน) / removeIndicatorsFromYear (มีผลงาน = blocked) / copyYear / syncIndicatorYears / seedIndicatorFiscalYears (khd_fiscal_year ∪ ปีใน kpi_results/summary ไม่มี = ปีงบปัจจุบัน) ผ่าน **`seedIndicatorYearsOnce()` = เฉพาะ NODE_ENV=production** (ครั้งเดียวตอน deploy, system_settings `indicator_fy_seeded`)
+  — ⚠️ dev server (nodemon :3700) ใช้ฐานจริงและรีสตาร์ตเองเมื่อแก้โค้ด: เดิมตั้งต้นทุก NODE_ENV ที่ไม่ใช่ test → ตั้งต้นบนฐานจริงก่อน deploy (30 พ.ย. 2569 — ล้างแล้วด้วยความเห็นชอบผู้ใช้ สำรองที่ backups/indicator-fy-reset-2569-11-30.json) **migration ใหม่ที่เขียนข้อมูลครั้งเดียวต้องจำกัดที่ production แบบเดียวกัน**
+- เส้นทาง: GET /indicators?year_bh (+in_year, fy_years), GET /kpi-template?year_bh&include_not_in_year, GET /exportable-indicators?year_bh, PUT /indicators/:id + toggle-active รับ `fiscal_year` (ค่ารายปีลงแถวปี ตารางหลักคงเดิม), POST /indicator-years/copy, /indicator-years/:year/members, /indicators/apply-khd-year
+  — setup_* ของ /update-kpi ทำให้ตัวชี้วัดเข้าปีงบ (bulk-add-kpi เฉพาะตัวในปีงบ) | ช่อง khd_fiscal_year ของตัวที่แยกปีแล้ว = เพิ่ม/เอาออกแถวรายปี
+- KHD: `services/khd-year-fields.js` (compareKhdYearFields/khdYearUpdate — main_yut_id ของ KHD แปลงผ่านชื่อใน main_yut ของ KHD แล้วตัวจับคู่ yut) — GET /report-compare ใช้ค่าของปีที่เทียบ, หัวข้อ in_year/weight/extra_types/yut/upload; ตัวที่ in_year = 0 และ KHD ไม่มี = ไม่นับ (local_other_years); apply-khd-criteria/types/org เขียนแถวของปีงบ (ตัวที่แยกปีแล้ว); ส่ง KHD (`khdExportableTables(names, yearBh)`) ใช้สถานะของปีที่ส่ง
+- หน้าจอ: kpi-manage เลือก `#indicator-year` (= ปีที่เทียบ KHD) ชิป `#filter-in-year` ปุ่ม `#btn-copy-indicator-year` / `#btn-apply-khd-year`; `IndicatorMetaService.setYear()`; dashboard/kpi-setup ป้าย `data-badge="not-in-year"`
+- ⚠️ แก้โค้ดผ่าน shell ระวังเครื่องหมาย `\` และ backtick หาย (เคยทำ regex ปีงบเพี้ยน)
+- Test: `api/tests/indicator-fiscal-year.test.js`, `khd-year-fields.test.js`, `kpi-manage.spec.ts`, `khd-diff.spec.ts`
+
 ### เป้าหมาย (target_percentage) vs เกณฑ์ (criterion) — คนละความหมาย, ห้ามสลับกันใช้
 - 2 คอลัมน์ใน `kpi_indicators` ที่ดูคล้ายกันแต่ใช้งานคนละจุด:
   - `target_percentage` VARCHAR(50) — **"เป้าหมาย"** ค่าเริ่มต้นที่ copy เข้า `kpi_results.target_value`

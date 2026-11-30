@@ -168,8 +168,8 @@ async function loadScanData(year) {
     const [indRows] = await db.query(`
         SELECT i.id, i.kpi_indicators_name AS name, i.dept_id, d.dept_name, i.is_cumulative, i.result_formula,
                i.target_condition, i.target_monthly
-        FROM kpi_indicators i LEFT JOIN departments d ON d.id = i.dept_id
-        WHERE i.is_active = 1`);
+        FROM kpi_indicators_fy i LEFT JOIN departments d ON d.id = i.dept_id
+        WHERE i.fiscal_year = ? AND i.is_active = 1`, [String(year)]);
     const indicators = new Map(indRows.map(r => [Number(r.id), { ...r, id: Number(r.id) }]));
     const [rows] = await db.query(`
         SELECT indicator_id, hospcode, month_bh, target_value, actual_value

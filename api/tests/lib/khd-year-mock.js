@@ -1,9 +1,13 @@
 // KHD จำลองสำหรับคำสั่งของ services/khd-match.js (24 พ.ย. 2569) — ใช้ใน jest.mock('../db-remote') ของชุดทดสอบ khd-*
 // khdYearQuery(s, params, reports, fy) → [rows] เมื่อเป็นคำสั่งที่รู้จัก ไม่งั้น null (ให้ชุดทดสอบจัดการคำสั่งอื่นต่อ)
 //   reports = แถวตาราง reports, fy = แถว report_fiscal_year_config ({ report_id, fiscal_year, target_percentage, target_condition, is_active, r9, moph, ssj, rmw })
-const FY_COLS = ['target_percentage', 'target_condition', 'is_active', 'r9', 'moph', 'ssj', 'rmw'];
+// 30 พ.ย. 2569: + ceo_policy/inspection_kpi/yut/main_indicator/main_yut_id/weight (ค่ารายปีครบตาม KHD) | yuts = แถว main_yut ของ KHD ({ id, yut_name })
+const FY_COLS = ['target_percentage', 'target_condition', 'is_active', 'r9', 'moph', 'ssj', 'rmw', 'ceo_policy', 'inspection_kpi', 'yut', 'main_indicator', 'main_yut_id', 'weight'];
 
-function khdYearQuery(s, params, reports, fy) {
+function khdYearQuery(s, params, reports, fy, yuts = []) {
+    if (/^SELECT id, yut_name FROM main_yut$/.test(s.trim())) return [yuts];
+    if (/^SELECT \* FROM report_fiscal_year_config WHERE report_id = \?$/.test(s.trim()))
+        return [fy.filter(f => Number(f.report_id) === Number(params[0]))];
     if (/FROM report_fiscal_year_config f JOIN reports r ON r\.report_id = f\.report_id WHERE f\.fiscal_year = \?/.test(s)) {
         const year = String(params[0]);
         const excelOnly = /r\.data_source = 'excel'/.test(s);

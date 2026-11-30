@@ -96,8 +96,9 @@ export class KpiSetupComponent implements OnInit {
     this.loadHospitals();
   }
 
+  /** ตัวชี้วัดของปีงบที่เลือก (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ค่าของปีนั้น + ตัวที่ยังไม่อยู่ในปีงบ (in_year = 0 — เพิ่มแล้วเข้าปีงบอัตโนมัติ) */
   loadTemplate() {
-    this.authService.getKpiTemplate().subscribe({
+    this.authService.getKpiTemplate(false, this.selectedYear, true).subscribe({
       next: (res) => {
         if (res.success) {
           this.kpiTemplateAll = res.data;
@@ -215,6 +216,7 @@ export class KpiSetupComponent implements OnInit {
 
   onYearChange() {
     this.kpiTemplate.forEach(item => item.year_bh = this.selectedYear);
+    this.loadTemplate();   // ค่าของปีงบใหม่ (เกณฑ์/เป้าหมายตั้งต้น/สถานะ)
     this.cdr.detectChanges();
   }
 

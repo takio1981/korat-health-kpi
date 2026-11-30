@@ -150,7 +150,7 @@ async function findMissingPairs(user, yearBh, monthBh) {
     const [rows] = await db.query(
         `SELECT r.indicator_id, r.hospcode,
                 MAX(CASE WHEN r.month_bh = ? AND TRIM(COALESCE(r.actual_value, '')) <> '' THEN 1 ELSE 0 END) AS has_m
-         FROM kpi_results r JOIN kpi_indicators i ON i.id = r.indicator_id
+         FROM kpi_results r JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
          WHERE r.year_bh = ? AND ${scope.c.join(' AND ')}
            AND COALESCE(i.result_manual, 0) = 0
            AND NOT (COALESCE(i.quarter_mode, '') = 'quarter' AND ? NOT IN (12, 3, 6, 9))
@@ -231,18 +231,18 @@ async function missingReport(user, yearBh, monthBh, group = 'hospital', limit = 
 async function reviewCounts(user, yearBh, chartScope) {
     const [[s]] = await db.query(
         `SELECT COUNT(*) AS pairs, COALESCE(SUM(s.pending_count), 0) AS months
-         FROM kpi_summary s JOIN kpi_indicators i ON i.id = s.indicator_id
+         FROM kpi_summary s JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
          WHERE s.year_bh = ? AND s.pending_count > 0 AND ${chartScope.c.join(' AND ')}`, [String(yearBh), ...chartScope.p]);
     const rs = await resultScopeFor(user);
     const [[a]] = await db.query(
-        `SELECT COUNT(DISTINCT r.indicator_id, r.hospcode) AS pairs FROM kpi_results r JOIN kpi_indicators i ON i.id = r.indicator_id
+        `SELECT COUNT(DISTINCT r.indicator_id, r.hospcode) AS pairs FROM kpi_results r JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
          WHERE r.year_bh = ? AND r.status = 'Appeal' AND ${rs.c.join(' AND ')}`, [String(yearBh), ...rs.p]);
     return { pending_pairs: Number(s.pairs) || 0, pending_months: Number(s.months) || 0, appeal_pairs: Number(a.pairs) || 0 };
 }
 async function reviewQueue(yearBh, chartScope, limit = 500) {
     const [rows] = await db.query(
         `SELECT s.indicator_id, s.hospcode, s.pending_count, i.kpi_indicators_name, i.result_formula, d.dept_name
-         FROM kpi_summary s JOIN kpi_indicators i ON i.id = s.indicator_id LEFT JOIN departments d ON d.id = i.dept_id
+         FROM kpi_summary s JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh LEFT JOIN departments d ON d.id = i.dept_id
          WHERE s.year_bh = ? AND s.pending_count > 0 AND ${chartScope.c.join(' AND ')}
          ORDER BY s.pending_count DESC, s.indicator_id, s.hospcode LIMIT ?`, [String(yearBh), ...chartScope.p, limit + 1]);
     const items = rows.slice(0, limit).map(r => ({ ...r, indicator_id: Number(r.indicator_id), hospcode: String(r.hospcode).trim(), pending_count: Number(r.pending_count) }));

@@ -525,12 +525,17 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
     return this.http.put(`${this.apiUrl}/my-ui-prefs/${key}`, { value }, { headers });
   }
 
-  getKpiTemplate(includeInactive = false): Observable<any> {
+  /** yearBh (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ) = ค่าของปีนั้น + เฉพาะตัวชี้วัดในปีงบ | includeNotInYear = รวมตัวที่ยังไม่อยู่ในปีงบ (in_year = 0) */
+  getKpiTemplate(includeInactive = false, yearBh?: string, includeNotInYear = false): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({
       'Authorization': `Bearer ${token}`
     });
-    return this.http.get(`${this.apiUrl}/kpi-template${includeInactive ? '?include_inactive=1' : ''}`, { headers });
+    const q: string[] = [];
+    if (includeInactive) q.push('include_inactive=1');
+    if (yearBh) q.push('year_bh=' + encodeURIComponent(yearBh));
+    if (yearBh && includeNotInYear) q.push('include_not_in_year=1');
+    return this.http.get(`${this.apiUrl}/kpi-template${q.length ? '?' + q.join('&') : ''}`, { headers });
   }
 
   /** หน่วยบริการที่เพิ่มตัวชี้วัดแล้วในปีงบ (ตามขอบเขตสิทธิ์) — data = { [indicator_id]: hospcode[] } */
@@ -855,11 +860,26 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
 
   // KPI Indicators
   // ค่าเริ่มต้นได้เฉพาะตัวชี้วัดที่เปิดใช้งาน — includeInactive=true ใช้เฉพาะหน้าจัดการตัวชี้วัด (เห็นทุกตัว)
-  getIndicators(includeInactive = false): Observable<any> {
+  // yearBh (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ) = ค่าของปีงบนั้น (สถานะ/เกณฑ์/ประเภท/ยุทธศาสตร์/หมวดหมู่/น้ำหนัก) + in_year | ไม่ส่ง = ค่าในตารางหลัก
+  getIndicators(includeInactive = false, yearBh?: string): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    const qs = includeInactive ? '?include_inactive=1' : '';
-    return this.http.get(`${this.apiUrl}/indicators${qs}`, { headers });
+    const q: string[] = [];
+    if (includeInactive) q.push('include_inactive=1');
+    if (yearBh) q.push('year_bh=' + encodeURIComponent(yearBh));
+    return this.http.get(`${this.apiUrl}/indicators${q.length ? '?' + q.join('&') : ''}`, { headers });
+  }
+  /** คัดลอกตัวชี้วัดทั้งปีงบ (ตัวชี้วัดรายปีงบ) */
+  copyIndicatorYear(from: string, to: string): Observable<any> {
+    return this.apiPost('/indicator-years/copy', { from, to });
+  }
+  /** เพิ่ม (inYear = true) / เอาออก (false) ตัวชี้วัดจากปีงบ — มีผลงานแล้วเอาออกไม่ได้ (blocked) */
+  setIndicatorYearMembers(year: string, ids: number[], inYear: boolean): Observable<any> {
+    return this.apiPost(`/indicator-years/${encodeURIComponent(year)}/members`, { ids, in_year: inYear });
+  }
+  /** ดึงค่าทั้งปีงบจาก KHD report_fiscal_year_config (ids ว่าง = ทุกตัวที่จับคู่ได้) */
+  applyKhdYear(year_bh: string, ids?: number[]): Observable<any> {
+    return this.apiPost('/indicators/apply-khd-year', { year_bh, ...(ids && ids.length ? { ids } : {}) });
   }
   // รหัสที่ระบบแนะนำสำหรับตัวชี้วัดใหม่ (ชื่อตาราง + รหัสตัวชี้วัด) ตามกลุ่มงานที่เลือก
   suggestIndicatorCode(deptId: number | null): Observable<any> {
@@ -1057,10 +1077,11 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
   }
 
   // --- Toggle is_active APIs ---
-  toggleIndicatorActive(id: number, isActive: boolean): Observable<any> {
+  // fiscalYear (30 พ.ย. 2569) = เปิด/ปิดเฉพาะปีงบนั้น | ไม่ส่ง = ตารางหลัก
+  toggleIndicatorActive(id: number, isActive: boolean, fiscalYear?: string): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    return this.http.put(`${this.apiUrl}/indicators/${id}/toggle-active`, { is_active: isActive }, { headers });
+    return this.http.put(`${this.apiUrl}/indicators/${id}/toggle-active`, { is_active: isActive, ...(fiscalYear ? { fiscal_year: fiscalYear } : {}) }, { headers });
   }
   toggleMainIndicatorActive(id: number, isActive: boolean): Observable<any> {
     const token = localStorage.getItem('kpi_token');
@@ -1357,10 +1378,11 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
   }
 
   // Export KPI Tables
-  getExportableIndicators(): Observable<any> {
+  getExportableIndicators(yearBh?: string): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    return this.http.get(`${this.apiUrl}/exportable-indicators`, { headers });
+    const q = yearBh ? `?year_bh=${encodeURIComponent(yearBh)}` : '';
+    return this.http.get(`${this.apiUrl}/exportable-indicators${q}`, { headers });
   }
 
   exportKpiTables(yearBh: string, indicatorIds: number[] | 'all'): Observable<any> {

@@ -22,11 +22,15 @@ function parseItypes(value) {
 }
 
 /** เพิ่มเงื่อนไขกรองประเภทตัวชี้วัดของคอลัมน์ indicator id (ใช้ subquery — ไม่ขึ้นกับ alias ของคิวรีเดิม) */
-function addItypeFilter(clauses, col, value) {
+// yearExpr (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ปีของแถว เช่น 's.year_bh' → ประเภทของปีนั้น (VIEW kpi_indicators_fy) | ไม่ส่ง = ตารางหลัก
+function addItypeFilter(clauses, col, value, yearExpr) {
     const keys = parseItypes(value);
     if (keys === null) return;
     if (!keys.length) { clauses.push('1 = 0'); return; }
-    clauses.push(`${col} IN (SELECT ki.id FROM kpi_indicators ki WHERE ${keys.map(k => itypeCond(k, 'ki')).join(' OR ')})`);
+    const conds = keys.map(k => itypeCond(k, 'ki')).join(' OR ');
+    clauses.push(yearExpr
+        ? `EXISTS (SELECT 1 FROM kpi_indicators_fy ki WHERE ki.id = ${col} AND ki.fiscal_year = ${yearExpr} AND (${conds}))`
+        : `${col} IN (SELECT ki.id FROM kpi_indicators ki WHERE ${conds})`);
 }
 
 /** ประเภทของตัวชี้วัดจากแถวที่มีธง r9..other → ['r9', 'moph'] หรือ ['none'] */

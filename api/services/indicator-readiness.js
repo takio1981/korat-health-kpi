@@ -65,15 +65,17 @@ function evaluateReadiness(ind, ctx = {}) {
 
 /** ความพร้อมของตัวชี้วัดที่เปิดใช้งาน (ตามกลุ่มงานถ้าระบุ) ในปีงบ → { year_bh, counts, items } */
 async function indicatorReadiness({ yearBh, deptId = null, includeInactive = false } = {}) {
-    const where = [];
-    const params = [];
+    // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ค่าของปีนั้น + เฉพาะตัวชี้วัดในปีงบ
+    const fy = /^\d{4}$/.test(String(yearBh || '')) ? String(yearBh) : null;
+    const where = fy ? ['i.fiscal_year = ?', 'i.in_year = 1'] : [];
+    const params = fy ? [fy] : [];
     if (!includeInactive) where.push('i.is_active = 1');
     if (deptId != null) { where.push('i.dept_id = ?'); params.push(deptId); }
     const [inds] = await db.query(
         `SELECT i.id, i.kpi_indicators_name, i.dept_id, i.main_indicator_id, i.table_process, i.result_formula, i.custom_vars,
                 i.target_percentage, i.target_monthly, i.criterion, i.evaluation_mode, i.required_off_types, i.upload_excel,
                 i.khd_report_id, i.khd_fiscal_year, i.is_active
-         FROM kpi_indicators i ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY i.id`, params);
+         FROM ${fy ? 'kpi_indicators_fy' : 'kpi_indicators'} i ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY i.id`, params);
     const assigned = new Map();
     if (yearBh && inds.length) {
         const [rows] = await db.query(

@@ -453,6 +453,7 @@ export class ReportComponent implements OnInit {
   loadReport() {
     this.isLoading = true;
     const params = this.currentParams();
+    this.indicatorMeta.setYear((params as any).year_bh);   // ป้ายคุณสมบัติตัวชี้วัด = ค่าของปีงบที่แสดง (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
     this.refreshAiParams();
 
     let observable;

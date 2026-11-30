@@ -22,6 +22,7 @@ const { indicatorReadiness } = require('../services/indicator-readiness');
 const { currentFiscalYear } = require('../core/fiscal-year');
 const { refreshKhdReportsSnapshot, getSnapshotStatus } = require('../services/khd-snapshot');
 const { khdLimiter } = require('../core/security');
+const { normYear, upsertIndicatorYear, ensureIndicatorInYear, removeIndicatorsFromYear, copyYear, yearsOfIndicators, syncIndicatorYears } = require('../services/indicator-fy');
 
 // --- CRUD Main Yut (ยุทธศาสตร์) ---
 apiRouter.get('/main-yut', authenticateToken, async (req, res) => {
@@ -142,11 +143,15 @@ apiRouter.get('/indicators', authenticateToken, async (req, res) => {
         // (เฉพาะ role ที่เข้าหน้า kpi-manage ได้ — role อื่นส่งมาก็ได้แค่ตัวที่เปิดใช้งาน)
         const includeInactive = String(req.query.include_inactive || '') === '1' && hasPageAccess(user.role, 'kpi-manage');
         if (!includeInactive) conds.push('i.is_active = 1');
+        // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ?year_bh= → ค่าของปีนั้น (สถานะ/เกณฑ์/ประเภท/ยุทธศาสตร์/หมวดหมู่/น้ำหนัก) + in_year
+        //   ไม่ส่ง = ค่าในตารางหลักแบบเดิม (ใช้กับหน้าที่ไม่มีปีงบ)
+        const fy = normYear(req.query.year_bh);
+        if (fy) { conds.unshift('i.fiscal_year = ?'); params.unshift(fy); }
         if (conds.length) whereClause = 'WHERE ' + conds.join(' AND ');
         const [rows] = await db.query(`
             SELECT i.*, mi.main_indicator_name, COALESCE(mi.yut_id, i.main_yut) AS yut_id, my.yut_name, d.dept_name,
                    COALESCE(rc.cnt, 0) + COALESCE(src.cnt, 0) AS result_count
-            FROM kpi_indicators i
+            FROM ${fy ? 'kpi_indicators_fy' : 'kpi_indicators'} i
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN main_yut my ON my.id = COALESCE(mi.yut_id, i.main_yut)
             LEFT JOIN departments d ON i.dept_id = d.id
@@ -162,7 +167,15 @@ apiRouter.get('/indicators', authenticateToken, async (req, res) => {
             ${whereClause}
             ORDER BY i.id DESC
         `, params);
-        res.json({ success: true, data: rows });
+        // ปีงบของตัวชี้วัด (จากแถวรายปี) — ตัวที่แยกปีแล้ว: khd_fiscal_year = รายการปีงบที่อยู่จริง (ป้าย/ตัวกรองปีงบเดิมในหน้าจัดการใช้ต่อได้)
+        const yMap = await yearsOfIndicators(db, rows.map(r => r.id));
+        for (const r of rows) {
+            const ys = yMap.get(r.id) || [];
+            r.fy_years = ys.map(y => y.year);
+            if (Number(r.fy_scoped) === 1) r.khd_fiscal_year = r.fy_years.join(',') || null;
+            if (!fy) r.in_year = 1;
+        }
+        res.json({ success: true, data: rows, year_bh: fy });
     } catch (error) {
         console.error('Error fetching indicators:', error);
         res.status(500).json({ success: false, message: 'Error fetching indicators' });
@@ -310,7 +323,14 @@ apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'ad
             );
         } catch (_) {}
         await saveHierarchyFields(db, 'kpi_indicators', r.insertId, req.body);
-        res.json({ success: true, message: 'Created successfully', id: r.insertId, table_process: tpFinal, kpi_indicators_code: codeFinal });
+        // ปีงบ (30 พ.ย. 2569): สร้างจากหน้าจัดการตัวชี้วัดที่เลือกปีงบ = ตัวชี้วัดอยู่ในปีงบนั้น (ค่าเดียวกับที่บันทึก)
+        const fy = normYear(req.body.fiscal_year);
+        if (fy) {
+            const extra = {};
+            for (const k of ['ceo_policy', 'inspection_kpi', 'yut', 'main_yut']) if (req.body[k] !== undefined) extra[k] = req.body[k];
+            await upsertIndicatorYear(db, r.insertId, fy, extra, req.user.userId);
+        }
+        res.json({ success: true, message: 'Created successfully', id: r.insertId, table_process: tpFinal, kpi_indicators_code: codeFinal, fiscal_year: fy });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -342,12 +362,20 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
     if (req.body.khd_fiscal_year !== undefined && invalidFiscalYears(req.body.khd_fiscal_year).length) {
         return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง: ' + invalidFiscalYears(req.body.khd_fiscal_year).join(', ') + ' (ใช้ปี พ.ศ. 4 หลัก)' });
     }
+    // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ส่ง fiscal_year = ค่ารายปี (สถานะ เกณฑ์ เงื่อนไข เป้าหมายตั้งต้น ประเภท ยุทธศาสตร์ หมวดหมู่หลัก น้ำหนัก)
+    //   เขียนลงแถวของปีงบนั้น — ตารางหลักคงค่าเดิมของช่องเหล่านี้ | ไม่ส่ง = เขียนตารางหลักแบบเดิม
+    const fy = normYear(req.body.fiscal_year);
+    if (req.body.fiscal_year !== undefined && req.body.fiscal_year !== null && req.body.fiscal_year !== '' && !fy) {
+        return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง' });
+    }
     try {
         // ดึง old row เพื่อหาว่าฟิลด์ไหนเปลี่ยน (diff สั้นๆ)
         let diff = '';
         let calcChanged = false; // สูตร/สะสม เปลี่ยน → ต้องคำนวณ kpi_summary ใหม่
         try {
-            const [oldRow] = await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit FROM kpi_indicators WHERE id = ?', [req.params.id]);
+            const [oldRow] = fy
+                ? await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit FROM kpi_indicators_fy WHERE id = ? AND fiscal_year = ?', [req.params.id, fy])
+                : await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit FROM kpi_indicators WHERE id = ?', [req.params.id]);
             if (oldRow[0]) {
                 const o = oldRow[0];
                 const changes = [];
@@ -382,11 +410,30 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
             }
         } catch (_) {}
 
+        // ค่ารายปี (ตามลำดับคอลัมน์ใน UPDATE): fy = ใช้ค่าเดิมของตารางหลัก แล้วเขียนค่าที่ส่งมาลงแถวของปีงบ
+        const yearVals = {
+            main_indicator_id: main_indicator_id || null, target_percentage: target_percentage || null, target_condition: normTargetCondition(target_condition),
+            criterion: criterion || null, weight: weight || null, is_active: is_active ? 1 : 0,
+            r9: r9 ? 1 : 0, moph: moph ? 1 : 0, ssj: ssj ? 1 : 0, rmw: rmw ? 1 : 0, other: other ? 1 : 0,
+        };
+        let baseVals = yearVals;
+        if (fy) {
+            const [[b]] = await db.query(`SELECT ${Object.keys(yearVals).join(', ')} FROM kpi_indicators WHERE id = ?`, [req.params.id]);
+            if (b) baseVals = b;
+        }
         await db.query(
             `UPDATE kpi_indicators SET kpi_indicators_name=?, kpi_indicators_id=?, main_indicator_id=?, dept_id=?, target_percentage=?, target_condition=?, criterion=?, weight=?, kpi_indicators_code=?, is_active=?, table_process=?, description=?, r9=?, moph=?, ssj=?, rmw=?, other=?, evaluation_mode=?, required_off_types=?, is_cumulative=?, use_sub_indicator_export=?, result_formula=? WHERE id=?`,
-            [kpi_indicators_name, kpi_indicators_id || null, main_indicator_id || null, dept_id || null, target_percentage || null, normTargetCondition(target_condition), criterion || null, weight || null, kpi_indicators_code || null, is_active ? 1 : 0, table_process || null, description || null, r9 ? 1 : 0, moph ? 1 : 0, ssj ? 1 : 0, rmw ? 1 : 0, other ? 1 : 0, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value, req.params.id]
+            [kpi_indicators_name, kpi_indicators_id || null, baseVals.main_indicator_id, dept_id || null, baseVals.target_percentage, baseVals.target_condition, baseVals.criterion, baseVals.weight, kpi_indicators_code || null, baseVals.is_active, table_process || null, description || null, baseVals.r9, baseVals.moph, baseVals.ssj, baseVals.rmw, baseVals.other, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value, req.params.id]
         );
-        await saveHierarchyFields(db, 'kpi_indicators', req.params.id, req.body);
+        if (fy) {
+            const extra = {};
+            for (const k of ['ceo_policy', 'inspection_kpi', 'yut', 'main_yut']) if (req.body[k] !== undefined) extra[k] = req.body[k];
+            await upsertIndicatorYear(db, Number(req.params.id), fy, { ...yearVals, ...extra }, req.user.userId);
+            const { main_yut, ...rest } = req.body;   // ยุทธศาสตร์ของปีงบอยู่ในแถวรายปีแล้ว — ไม่ทับตารางหลัก
+            await saveHierarchyFields(db, 'kpi_indicators', req.params.id, rest);
+        } else {
+            await saveHierarchyFields(db, 'kpi_indicators', req.params.id, req.body);
+        }
 
         // วิธีคำนวณผลงานเปลี่ยน → คำนวณ kpi_summary ของตัวชี้วัดนี้ใหม่ทุกปีงบทันที ให้กราฟ/รายงานตรงกับหน้าบันทึกผลงาน
         // (ไม่ต้องรอผู้ดูแลกด "อัปเดต Summary") — ทำนอก transaction หลัก ล้มเหลวไม่กระทบการบันทึกตัวชี้วัด
@@ -670,8 +717,13 @@ async function saveHierarchyFields(conn, table, id, body) {
         sets.push('main_yut = ?');
         params.push(Number.isInteger(y) && y > 0 ? y : null);
     }
-    if (sets.length === 0) return;
-    await conn.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
+    if (sets.length) await conn.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
+    // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ตัวที่แยกปีแล้ว — ช่อง "ปีงบประมาณ" = ปีงบที่ตัวชี้วัดอยู่ (เพิ่ม/เอาออกแถวรายปี, ปีที่มีผลงานแล้วเอาออกไม่ได้)
+    if (table === 'kpi_indicators' && body && body.khd_fiscal_year !== undefined) {
+        const [[ind]] = await conn.query('SELECT fy_scoped FROM kpi_indicators WHERE id = ?', [id]);
+        const ys = String(normalizeFiscalYears(body.khd_fiscal_year) || '').split(',').filter(Boolean);
+        if (ind && Number(ind.fy_scoped) === 1 && ys.length) await syncIndicatorYears(conn, Number(id), ys, 'replace');
+    }
 }
 
 // --- CRUD กิจกรรม (สิทธิ์เดียวกับตัวชี้วัดย่อย: เพิ่ม/แก้ไขตาม requireAction, ลบ = super_admin เท่านั้น) ---
@@ -1073,11 +1125,65 @@ apiRouter.put('/indicators/:id/toggle-active', authenticateToken, requireAction(
         // ต้องระบุ is_active ชัดเจน — เดิมไม่ส่งค่า = ปิดใช้งาน, id ที่ไม่มี = "สำเร็จ" (25 ต.ค. 2569)
         const is_active = parseActiveFlag((req.body || {}).is_active);
         if (is_active === null) return res.status(400).json({ success: false, message: ACTIVE_FLAG_REQUIRED });
-        const [upd] = await db.query('UPDATE kpi_indicators SET is_active = ? WHERE id = ?', [is_active, req.params.id]);
-        if (!upd.affectedRows) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูล' });
-        res.json({ success: true, message: is_active ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว' });
+        // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ส่ง fiscal_year = เปิด/ปิดเฉพาะปีงบนั้น (ยังไม่อยู่ในปีงบ = เพิ่มเข้าปีงบแล้วตั้งสถานะ)
+        //   ไม่ส่ง = ตารางหลัก (ความหมายเดิม: ค่าตั้งต้น/ตัวชี้วัดที่ยังไม่แยกปี)
+        const fy = normYear((req.body || {}).fiscal_year);
+        if ((req.body || {}).fiscal_year !== undefined && !fy) return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง' });
+        const [[exists]] = await db.query('SELECT id FROM kpi_indicators WHERE id = ?', [req.params.id]);
+        if (!exists) return res.status(404).json({ success: false, message: 'ไม่พบข้อมูล' });
+        if (fy) await upsertIndicatorYear(db, Number(req.params.id), fy, { is_active }, req.user.userId);
+        else await db.query('UPDATE kpi_indicators SET is_active = ? WHERE id = ?', [is_active, req.params.id]);
+        res.json({ success: true, fiscal_year: fy, message: (is_active ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว') + (fy ? ` (ปีงบ ${fy})` : '') });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Error toggling indicator' });
+    }
+});
+
+// === ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) — path /indicator-years/* ไม่อยู่ใต้ /indicators/:id และไม่อยู่ใน PAGE_ACCESS_RULES ===
+// POST /indicator-years/copy { from, to } — คัดลอกตัวชี้วัดทั้งปีงบ (ค่าของปีต้นทาง) ไปปีปลายทาง (ตัวที่มีแถวในปีปลายทางแล้ว = ไม่ทับ)
+apiRouter.post('/indicator-years/copy', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
+    try {
+        const from = normYear(req.body?.from), to = normYear(req.body?.to);
+        if (!from || !to || from === to) return res.status(400).json({ success: false, message: 'กรุณาระบุปีงบต้นทางและปลายทางที่ต่างกัน (ปี พ.ศ. 4 หลัก)' });
+        const added = await copyYear(db, from, to, req.user.userId);
+        await db.query('UPDATE kpi_indicators SET fy_scoped = 1 WHERE fy_scoped = 0 AND id IN (SELECT indicator_id FROM kpi_indicator_fiscal_year WHERE fiscal_year = ?)', [to]);
+        await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
+            [req.user.userId, 'COPY_INDICATOR_YEAR', 'kpi_indicator_fiscal_year', JSON.stringify({ from, to, added }), req.ip]).catch(() => {});
+        res.json({ success: true, added, message: `คัดลอกตัวชี้วัดจากปีงบ ${from} ไปปีงบ ${to} แล้ว ${added} ตัวชี้วัด` });
+    } catch (e) {
+        res.status(e.status || 500).json({ success: false, message: e.message });
+    }
+});
+
+// POST /indicator-years/:year/members { ids, in_year } — เพิ่ม (in_year = true) / เอาออก (false) ตัวชี้วัดจากปีงบ
+//   เอาออกได้เฉพาะตัวที่ปีงบนั้นยังไม่มีผลงาน (มีผลงาน = blocked) — ROLE_SCOPE_OWN_DEPT แตะได้เฉพาะตัวชี้วัดของกลุ่มงานตัวเอง
+apiRouter.post('/indicator-years/:year/members', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
+    try {
+        const y = normYear(req.params.year);
+        if (!y) return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง' });
+        let ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+        if (!ids.length) return res.status(400).json({ success: false, message: 'กรุณาเลือกตัวชี้วัด' });
+        if (typeof req.body?.in_year !== 'boolean') return res.status(400).json({ success: false, message: 'กรุณาระบุ in_year (true = เพิ่มเข้าปีงบ, false = เอาออก)' });
+        if (ROLE_SCOPE_OWN_DEPT.includes(req.user.role) && req.user.deptId != null) {
+            const [own] = await db.query('SELECT id FROM kpi_indicators WHERE id IN (?) AND dept_id IN (?)', [ids, deptIdsOf(req.user)]);
+            if (own.length !== ids.length) return res.status(403).json({ success: false, message: 'แก้ได้เฉพาะตัวชี้วัดของกลุ่มงานตัวเอง' });
+        }
+        const conn = await db.getConnection();
+        let result;
+        try {
+            await conn.beginTransaction();
+            result = req.body.in_year
+                ? { added: await ensureIndicatorInYear(conn, ids, y, req.user.userId), removed: 0, blocked: [] }
+                : { added: 0, ...(await removeIndicatorsFromYear(conn, ids, y)) };
+            await conn.commit();
+        } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+        await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
+            [req.user.userId, req.body.in_year ? 'ADD_INDICATOR_YEAR' : 'REMOVE_INDICATOR_YEAR', 'kpi_indicator_fiscal_year', JSON.stringify({ year: y, ids, ...result }), req.ip]).catch(() => {});
+        const msg = req.body.in_year ? `เพิ่มเข้าปีงบ ${y} แล้ว ${result.added} ตัวชี้วัด`
+            : `เอาออกจากปีงบ ${y} แล้ว ${result.removed} ตัวชี้วัด` + (result.blocked.length ? ` (มีผลงานแล้ว เอาออกไม่ได้ ${result.blocked.length} ตัว)` : '');
+        res.json({ success: true, year: y, ...result, message: msg });
+    } catch (e) {
+        res.status(e.status || 500).json({ success: false, message: e.message });
     }
 });
 

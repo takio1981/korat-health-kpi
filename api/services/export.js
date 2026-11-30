@@ -236,13 +236,13 @@ async function checkKpiChanges(year_bh, indicator_ids, opts = {}) {
     try {
         // กรอง upload_excel != 1 (ตัวที่ตั้งเป็น "อัปโหลด Excel เอง" ข้ามทั้งใน check และ export)
         // ดึง evaluation_mode/required_off_types ด้วย เพื่อคำนวณขอบเขตหน่วยบริการเหมือน performKpiExport
-        let indicatorQuery = `SELECT id, table_process, kpi_indicators_name, is_cumulative, result_formula, result_manual, target_monthly, custom_vars, use_sub_indicator_export, evaluation_mode, required_off_types, item_no, export_items, quarter_mode FROM kpi_indicators
-            WHERE table_process IS NOT NULL AND table_process != '' AND is_active = 1
+        let indicatorQuery = `SELECT id, table_process, kpi_indicators_name, is_cumulative, result_formula, result_manual, target_monthly, custom_vars, use_sub_indicator_export, evaluation_mode, required_off_types, item_no, export_items, quarter_mode FROM kpi_indicators_fy
+            WHERE fiscal_year = ? AND table_process IS NOT NULL AND table_process != '' AND is_active = 1
             AND (upload_excel IS NULL OR upload_excel = 0)`;
-        let indicatorParams = [];
+        let indicatorParams = [String(year_bh)]; // ปีงบของ VIEW kpi_indicators_fy (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
         if (indicator_ids && indicator_ids !== 'all' && Array.isArray(indicator_ids) && indicator_ids.length > 0) {
             indicatorQuery += ` AND id IN (${indicator_ids.map(() => '?').join(',')})`;
-            indicatorParams = indicator_ids;
+            indicatorParams.push(...indicator_ids);
         }
         const [indicators] = await db.query(indicatorQuery, indicatorParams);
         const policy = opts.policy || await getKhdSendPolicy();
@@ -567,14 +567,14 @@ async function performKpiExport(year_bh, indicator_ids, userId, meta = {}) {
         // 1. Get indicators with valid table_process
         //    — กรอง upload_excel != 1 (ตัวที่ตั้งเป็น "อัปโหลดเอง" ข้ามไป)
         //    — ดึง evaluation_mode/required_off_types ด้วย เพื่อคำนวณขอบเขตหน่วยบริการที่ต้อง export (ดู resolveIndicatorHostypes)
-        let indicatorQuery = `SELECT id, table_process, kpi_indicators_name, is_cumulative, result_formula, result_manual, target_monthly, custom_vars, use_sub_indicator_export, evaluation_mode, required_off_types, item_no, export_items, quarter_mode FROM kpi_indicators
-            WHERE is_active = 1 AND (upload_excel IS NULL OR upload_excel = 0)
+        let indicatorQuery = `SELECT id, table_process, kpi_indicators_name, is_cumulative, result_formula, result_manual, target_monthly, custom_vars, use_sub_indicator_export, evaluation_mode, required_off_types, item_no, export_items, quarter_mode FROM kpi_indicators_fy
+            WHERE fiscal_year = ? AND is_active = 1 AND (upload_excel IS NULL OR upload_excel = 0)
             AND table_process IS NOT NULL AND table_process != ''`;
-        let indicatorParams = [];
+        let indicatorParams = [String(year_bh)]; // ปีงบของ VIEW kpi_indicators_fy (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
 
         if (indicator_ids !== 'all' && Array.isArray(indicator_ids) && indicator_ids.length > 0) {
             indicatorQuery += ` AND id IN (${indicator_ids.map(() => '?').join(',')})`;
-            indicatorParams = indicator_ids;
+            indicatorParams.push(...indicator_ids);
         }
 
         const [allIndicators] = await conn.query(indicatorQuery, indicatorParams);

@@ -9,6 +9,7 @@ const { apiRouter } = require('../core/router');
 const { currentFiscalYear } = require('../core/fiscal-year');
 const { authenticateToken } = require('../core/auth');
 const { indicatorAllowsHostype, indicatorTypeSetting } = require('../services/indicator-scope');
+const { normYear } = require('../services/indicator-fy');
 
 // ===========================
 apiRouter.get('/kpi-template', authenticateToken, async (req, res) => {
@@ -25,6 +26,13 @@ apiRouter.get('/kpi-template', authenticateToken, async (req, res) => {
             deptFilter = 'AND i.dept_id IN (?)';
             params.push(deptIdsOf(user));
         }
+        // ปีงบ (30 พ.ย. 2569 — ตัวชี้วัดรายปีงบ): ส่ง year_bh = ค่าของปีนั้น (เกณฑ์/ประเภท/สถานะ/เป้าหมายตั้งต้น) + in_year
+        //   ค่าตั้งต้น = เฉพาะตัวชี้วัดในปีงบ | include_not_in_year=1 = รวมตัวที่ยังไม่อยู่ในปีงบ (in_year = 0 — เพิ่มให้หน่วยบริการแล้วเข้าปีงบอัตโนมัติ)
+        const fyYear = normYear(req.query.year_bh);
+        const notInYear = !!fyYear && String(req.query.include_not_in_year || '') === '1';
+        if (fyYear) params.unshift(fyYear);
+        const activeCond = includeInactive ? '1 = 1'
+            : (fyYear ? `(i.is_active = 1${notInYear ? ' OR (i.in_year = 0 AND b.is_active = 1)' : ''})` : 'i.is_active = 1');
         const sql = `
             SELECT
                 if (mi.main_indicator_name is NULL,"ยังไม่กำหนด",mi.main_indicator_name) main_indicator_name,
@@ -42,11 +50,12 @@ apiRouter.get('/kpi-template', authenticateToken, async (req, res) => {
                 i.quarter_mode,
                 i.r9, i.moph, i.ssj, i.rmw, i.other,
                 i.is_active,
+                ${fyYear ? 'i.in_year, i.fiscal_year, i.ceo_policy, i.inspection_kpi, i.yut,' : '1 AS in_year,'}
                 d.dept_name
-            FROM kpi_indicators i
+            FROM ${fyYear ? 'kpi_indicators_fy i JOIN kpi_indicators b ON b.id = i.id AND i.fiscal_year = ?' : 'kpi_indicators i'}
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id
             LEFT JOIN departments d on d.id = i.dept_id
-            WHERE ${includeInactive ? '1 = 1' : 'i.is_active = 1'}
+            WHERE ${activeCond}
               AND (mi.id IS NULL OR mi.is_active = 1)
               AND (d.id IS NULL OR d.is_active = 1) ${deptFilter}
             ORDER BY mi.main_indicator_name DESC, i.kpi_indicators_name DESC, d.dept_name DESC
@@ -123,8 +132,8 @@ apiRouter.get('/kpi-setup-check', authenticateToken, async (req, res) => {
                 COUNT(DISTINCT CASE WHEN r.actual_value > 0 THEN r.indicator_id END) AS scored_indicators,
                 SUM(r.actual_value) AS total_score
             FROM kpi_results r
-            LEFT JOIN kpi_indicators i ON r.indicator_id = i.id
-            WHERE r.hospcode = ? AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id')} ${deptFilter}
+            LEFT JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
+            WHERE r.hospcode = ? AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id', 'r.year_bh')} ${deptFilter}
         `, params);
 
         const data = rows[0] || { total_existing: 0, scored_indicators: 0, total_score: 0 };
@@ -178,7 +187,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
         // ใช้ kpi_summary (มี last_actual = ค่าเดือนล่าสุดที่คีย์) — ไม่ใช่ SUM ทั้งปี
         // นับ % ของ (indicator × hospcode) ที่ "ผ่านเกณฑ์" คือ last_actual >= target_value (target > 0)
         // role-based filter — ใช้ s.* (kpi_summary มี dept_id, distid อยู่แล้ว)
-        const summaryWhereClauses = ['s.year_bh = ?', activeIndicatorSql('s.indicator_id')];
+        const summaryWhereClauses = ['s.year_bh = ?', activeIndicatorSql('s.indicator_id', 's.year_bh')];
         const summaryParams = [year];
         if (user.role === 'super_admin') {
             // เห็นทั้งหมด
@@ -217,7 +226,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
         const recordedSql = `
             SELECT COUNT(DISTINCT i.dept_id) as recorded_count
             FROM kpi_results r
-            JOIN kpi_indicators i ON r.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
             ${hosJoin}
             WHERE r.year_bh = ? AND i.is_active = 1
               AND r.actual_value IS NOT NULL AND r.actual_value != ''
@@ -230,7 +239,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
             SELECT COUNT(DISTINCT i.dept_id) AS recorded_sub
             FROM kpi_sub_results sr
             JOIN kpi_sub_indicators si ON sr.sub_indicator_id = si.id
-            JOIN kpi_indicators i ON si.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON si.indicator_id = i.id AND i.fiscal_year = sr.year_bh
             ${needsHosJoin ? 'LEFT JOIN chospital h ON sr.hospcode = h.hoscode' : ''}
             WHERE sr.year_bh = ? AND i.is_active = 1
               AND sr.actual_value IS NOT NULL AND sr.actual_value != ''
@@ -244,7 +253,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
             FROM kpi_activity_results ar
             JOIN kpi_sub_activities a ON a.id = ar.activity_id
             JOIN kpi_sub_indicators si ON a.sub_indicator_id = si.id
-            JOIN kpi_indicators i ON si.indicator_id = i.id
+            JOIN kpi_indicators_fy i ON si.indicator_id = i.id AND i.fiscal_year = ar.year_bh
             ${needsHosJoin ? 'LEFT JOIN chospital h ON ar.hospcode = h.hoscode' : ''}
             WHERE ar.year_bh = ? AND i.is_active = 1
               AND ar.actual_value IS NOT NULL AND ar.actual_value != ''
@@ -257,9 +266,9 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
         // totalDepts: นับ dept ที่มี active indicator ในปีนี้ (consistent กับ scope)
         const [totalDeptRows] = await db.query(`
             SELECT COUNT(DISTINCT i.dept_id) AS total
-            FROM kpi_indicators i
-            WHERE i.is_active = 1 AND i.dept_id IS NOT NULL
-        `);
+            FROM kpi_indicators_fy i
+            WHERE i.fiscal_year = ? AND i.is_active = 1 AND i.dept_id IS NOT NULL
+        `, [year]);
 
         // === Card 3: รอการตรวจสอบ ===
         // นับ distinct (indicator, hospcode) ที่มี Pending row พร้อม actual_value (มีผลงานจริงรอ approve)
@@ -268,16 +277,16 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
             SELECT COUNT(DISTINCT x.k) AS pending_count FROM (
                 SELECT CONCAT(r.indicator_id, '|', r.hospcode) AS k
                 FROM kpi_results r
-                LEFT JOIN kpi_indicators i ON r.indicator_id = i.id
+                LEFT JOIN kpi_indicators_fy i ON r.indicator_id = i.id AND i.fiscal_year = r.year_bh
                 ${hosJoin}
-                WHERE r.status = 'Pending' AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id')}
+                WHERE r.status = 'Pending' AND r.year_bh = ? AND ${activeIndicatorSql('r.indicator_id', 'r.year_bh')}
                   AND r.actual_value IS NOT NULL AND r.actual_value != ''
                   ${whereClause}
                 UNION ALL
                 SELECT CONCAT(i.id, '|', r.hospcode)
                 FROM kpi_sub_results r
                 JOIN kpi_sub_indicators si ON si.id = r.sub_indicator_id
-                JOIN kpi_indicators i ON i.id = si.indicator_id
+                JOIN kpi_indicators_fy i ON i.id = si.indicator_id AND i.fiscal_year = r.year_bh
                 ${hosJoin}
                 WHERE r.status = 'Pending' AND r.year_bh = ? AND i.is_active = 1
                   AND r.actual_value IS NOT NULL AND r.actual_value != ''
@@ -287,7 +296,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
                 FROM kpi_activity_results r
                 JOIN kpi_sub_activities a ON a.id = r.activity_id
                 JOIN kpi_sub_indicators si ON si.id = a.sub_indicator_id
-                JOIN kpi_indicators i ON i.id = si.indicator_id
+                JOIN kpi_indicators_fy i ON i.id = si.indicator_id AND i.fiscal_year = r.year_bh
                 ${hosJoin}
                 WHERE r.status = 'Pending' AND r.year_bh = ? AND i.is_active = 1
                   AND r.actual_value IS NOT NULL AND r.actual_value != ''
@@ -311,7 +320,7 @@ apiRouter.get('/dashboard-stats', authenticateToken, async (req, res) => {
                             / SUM(CASE WHEN ${targetHasSql('s.target_value', _sc, 's.manual_pct')} THEN 1 ELSE 0 END) * 100, 2)
                     END AS success_pct
                 FROM kpi_summary s
-                WHERE s.year_bh = ? AND ${activeIndicatorSql('s.indicator_id')}
+                WHERE s.year_bh = ? AND ${activeIndicatorSql('s.indicator_id', 's.year_bh')}
                 GROUP BY s.hospcode
                 HAVING total_with_target > 0
                 ORDER BY success_pct DESC, total_with_target DESC

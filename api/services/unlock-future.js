@@ -21,7 +21,7 @@ async function findLockedFutureMonths(yearBh, conn = db) {
         `SELECT r.indicator_id, r.hospcode,
                 MAX(CASE WHEN ${filledSql('r')} THEN ${FISCAL_ORD_SQL('r.month_bh')} ELSE 0 END) AS last_ord,
                 GROUP_CONCAT(CASE WHEN r.is_locked = 1 AND COALESCE(r.status, '') <> 'Appeal' AND ${blankSql('r')} THEN r.month_bh END) AS locked_empty
-         FROM kpi_results r JOIN kpi_indicators i ON i.id = r.indicator_id
+         FROM kpi_results r JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
          WHERE r.year_bh = ? AND i.is_active = 1
          GROUP BY r.indicator_id, r.hospcode
          HAVING locked_empty IS NOT NULL`, [y]);

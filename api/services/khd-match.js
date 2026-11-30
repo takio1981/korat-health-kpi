@@ -16,7 +16,8 @@ function refOf(local) {
 }
 const linkOf = (local) => (local?.khd_report_id === null || local?.khd_report_id === undefined || local?.khd_report_id === '' ? null : Number(local.khd_report_id));
 
-const FY_COLS = ['target_percentage', 'target_condition', 'is_active', 'r9', 'moph', 'ssj', 'rmw'];
+// ค่ารายปีจาก report_fiscal_year_config (30 พ.ย. 2569 — เพิ่ม ceo_policy/inspection_kpi/yut/main_indicator/main_yut_id/weight)
+const FY_COLS = ['target_percentage', 'target_condition', 'is_active', 'r9', 'moph', 'ssj', 'rmw', 'ceo_policy', 'inspection_kpi', 'yut', 'main_indicator', 'main_yut_id', 'weight'];
 const YEAR_REPORTS_SQL = `SELECT r.*, f.fiscal_year AS fy_fiscal_year, ${FY_COLS.map(c => `f.${c} AS fy_${c}`).join(', ')}
      FROM report_fiscal_year_config f JOIN reports r ON r.report_id = f.report_id
      WHERE f.fiscal_year = ? AND r.data_source = 'excel' ORDER BY r.report_id`;

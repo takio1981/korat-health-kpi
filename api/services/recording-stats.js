@@ -196,13 +196,13 @@ function dueTimestamps(yearBh, dueDay) {
  */
 async function loadRecordingStats(user, q = {}, now = new Date()) {
     const { c, p } = await resultScopeFor(user);
-    const [yrs] = await db.query(`SELECT DISTINCT r.year_bh FROM kpi_results r JOIN kpi_indicators i ON i.id = r.indicator_id WHERE ${c.join(' AND ')} ORDER BY r.year_bh DESC`, p);
+    const [yrs] = await db.query(`SELECT DISTINCT r.year_bh FROM kpi_results r JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh WHERE ${c.join(' AND ')} ORDER BY r.year_bh DESC`, p);
     const years = yrs.map(r => String(r.year_bh));
     const year = String(q.year_bh || years[0] || '');
     // กลุ่มงานทั้งหมดในขอบเขต (29 พ.ย. 2569): rosterAll = ตัวเลือก dropdown, roster = แถวของรายงาน (ตามตัวกรองระดับตัวชี้วัด + กลุ่มงาน)
     const [rosterAll, roster] = await Promise.all([
-        loadDeptRoster(user, {}),
-        loadDeptRoster(user, { dept_id: q.dept_id, yut_id: q.yut_id, main_id: q.main_id, indicator_id: q.indicator_id, itype: q.itype }),
+        loadDeptRoster(user, { year_bh: year }),
+        loadDeptRoster(user, { year_bh: year, dept_id: q.dept_id, yut_id: q.yut_id, main_id: q.main_id, indicator_id: q.indicator_id, itype: q.itype }),
     ]);
     const rosterOpts = rosterAll.map(r => ({ id: String(r.dept_id), name: r.dept_name || 'ไม่ระบุ' }));
     const empty = { year_bh: year, through: -1, due_day: null, options: { years, depts: rosterOpts, mains: [], yuts: [], indicators: [], districts: [], zones: [], hostypes: [] } };
@@ -216,7 +216,7 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
                MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.other) AS other,
                GROUP_CONCAT(CONCAT(r.month_bh, '|', IF(NULLIF(TRIM(r.actual_value), '') IS NULL, 0, 1), '|', IFNULL(r.status, ''), '|', IFNULL(r.is_locked, 0), '|', IFNULL(DATE_FORMAT(r.created_at, '%Y%m%d%H%i%s'), 0)) SEPARATOR ';') AS cells
         FROM kpi_results r
-        JOIN kpi_indicators i ON i.id = r.indicator_id
+        JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
         LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
         WHERE r.year_bh = ? AND ${c.join(' AND ')}
         GROUP BY r.indicator_id, r.hospcode`, [year, ...p]);

@@ -1865,7 +1865,7 @@
                      [title]="isAddKpiSelectable(item) ? '' : (item._setting === 'unset' ? 'ต้องตั้งประเภทหน่วยบริการก่อน' : 'ไม่มีหน่วยบริการปลายทาง')">
             </td>
             <td class="px-3 py-2 text-gray-600">{{ item.main_indicator_name }}</td>
-            <td class="px-3 py-2 font-medium text-gray-900">{{ item.kpi_indicators_name }}<span *ngIf="item | criteriaText as crit" class="text-[10px] font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="item.result_formula"></app-formula-badge>
+            <td class="px-3 py-2 font-medium text-gray-900">{{ item.kpi_indicators_name }}<span *ngIf="item | criteriaText as crit" class="text-[10px] font-normal text-amber-600 ml-1">({{ crit }})</span><app-formula-badge class="ml-1" [formula]="item.result_formula"></app-formula-badge><span *ngIf="item.in_year === 0" data-badge="not-in-year" class="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-bold" title="ตัวชี้วัดนี้ยังไม่อยู่ในปีงบนี้ — เพิ่มให้หน่วยบริการแล้วจะเข้าปีงบอัตโนมัติ (ค่าของปีคัดลอกจากปีงบก่อนหน้า)"><i class="fas fa-calendar-plus text-[9px]"></i>ยังไม่อยู่ในปีงบ</span>
               <div class="mt-1 flex flex-wrap items-center gap-1">
                 <ng-container *ngIf="getIndicatorOffTypeBadge(item) as offBadge">
                   <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap" [ngClass]="offBadge.color" [title]="offBadge.title">

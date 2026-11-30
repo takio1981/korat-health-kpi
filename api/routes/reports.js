@@ -38,7 +38,7 @@ apiRouter.get('/kpi-summary/prev-year-months', authenticateToken, async (req, re
         if (hospcodes.length > 0) { c.push('s.hospcode IN (?)'); p.push(hospcodes); }
         const [rows] = await db.query(
             `SELECT s.indicator_id, s.hospcode, s.oct, s.nov, s.dece, s.jan, s.feb, s.mar, s.apr, s.may, s.jun, s.jul, s.aug, s.sep
-             FROM kpi_summary s JOIN kpi_indicators i ON i.id = s.indicator_id
+             FROM kpi_summary s JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
              WHERE ${c.join(' AND ')} LIMIT 20000`, p);
         res.json({ success: true, year_bh: prevYear, data: rows });
     } catch (e) {
@@ -58,7 +58,7 @@ apiRouter.get('/kpi-summary', authenticateToken, async (req, res) => {
         if (req.query.district) { conditions.push('s.distname = ?'); params.push(req.query.district); }
         if (req.query.indicator) { conditions.push('s.kpi_indicators_name = ?'); params.push(req.query.indicator); }
         if (req.query.main) { conditions.push('s.main_indicator_name = ?'); params.push(req.query.main); }
-        conditions.push(activeIndicatorSql('s.indicator_id')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
+        conditions.push(activeIndicatorSql('s.indicator_id', 's.year_bh')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
 
         // Role-based filter
         if (ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT.includes(user.role) && user.deptId != null) {
@@ -109,8 +109,8 @@ async function reportByIndicatorRows(user, query = {}, opts = {}) {
     if (distid) { whereClauses.push('s.distid = ?'); params.push(distid); }
     if (hostype) { whereClauses.push('s.hostype = ?'); params.push(hostype); }
     addZoneFilter(whereClauses, params, 's.distid', query.zone);
-    addItypeFilter(whereClauses, 's.indicator_id', query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
-    whereClauses.push(activeIndicatorSql('s.indicator_id')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
+    addItypeFilter(whereClauses, 's.indicator_id', query.itype, 's.year_bh'); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+    whereClauses.push(activeIndicatorSql('s.indicator_id', 's.year_bh')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
 
     const whereStr = whereClauses.length > 0 ? 'WHERE ' + whereClauses.join(' AND ') : '';
     // ทุกหน่วยบริการที่ต้องกรอก (มีผลงาน + ยังไม่มีผลงาน — 28 พ.ย. 2569) ดู services/report-pairs.js
@@ -153,7 +153,7 @@ async function reportByIndicatorRows(user, query = {}, opts = {}) {
             SUM(CASE WHEN ${targetPassSql('s.last_actual', 's.target_value', targetCondOf('s'), 's.manual_pct')}
                      THEN 1 ELSE 0 END) AS hospitals_passed
         FROM ${src.sql} s
-        LEFT JOIN kpi_indicators i ON i.id = s.indicator_id
+        LEFT JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
         ${whereStr}
         GROUP BY s.indicator_id, s.year_bh
         ORDER BY achievement_pct DESC, MAX(s.main_indicator_name), MAX(s.kpi_indicators_name)
@@ -168,7 +168,7 @@ async function deptKpiReport(user, query = {}) {
     // ทุกกลุ่มงานในขอบเขต แม้ไม่มีตัวชี้วัด/เป้าหมาย/ผลงาน + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569)
     const [rows, roster] = await Promise.all([
         reportByIndicatorRows(user, query, { noLimit: true }),
-        loadDeptRoster(user, { dept_id: query.dept_id, itype: query.itype }),
+        loadDeptRoster(user, { year_bh: query.year_bh, dept_id: query.dept_id, itype: query.itype }),
     ]);
     return summarizeDeptKpi(rows, roster);
 }
@@ -221,8 +221,8 @@ async function reportByHospitalRows(user, query = {}) {
     if (distid) { whereClauses.push('s.distid = ?'); params.push(distid); }
     if (hostype) { whereClauses.push('s.hostype = ?'); params.push(hostype); }
     addZoneFilter(whereClauses, params, 's.distid', query.zone);
-    addItypeFilter(whereClauses, 's.indicator_id', query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
-    whereClauses.push(activeIndicatorSql('s.indicator_id')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
+    addItypeFilter(whereClauses, 's.indicator_id', query.itype, 's.year_bh'); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+    whereClauses.push(activeIndicatorSql('s.indicator_id', 's.year_bh')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
 
     const whereStr = whereClauses.length > 0 ? 'WHERE ' + whereClauses.join(' AND ') : '';
     // ทุกหน่วยบริการที่ต้องกรอก (มีผลงาน + ยังไม่มีผลงาน — 28 พ.ย. 2569) ดู services/report-pairs.js
@@ -304,8 +304,8 @@ async function reportByDistrictRows(user, query = {}) {
     if (distid) { whereClauses.push('s.distid = ?'); params.push(distid); } // ตัวกรองอำเภอ (28 พ.ย. 2569 — เดิมไม่ใช้ เลือกอำเภอแล้วตารางไม่เปลี่ยน)
     if (hostype) { whereClauses.push('s.hostype = ?'); params.push(hostype); }
     addZoneFilter(whereClauses, params, 's.distid', query.zone);
-    addItypeFilter(whereClauses, 's.indicator_id', query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
-    whereClauses.push(activeIndicatorSql('s.indicator_id')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
+    addItypeFilter(whereClauses, 's.indicator_id', query.itype, 's.year_bh'); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+    whereClauses.push(activeIndicatorSql('s.indicator_id', 's.year_bh')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
 
     const whereStr = whereClauses.length > 0 ? 'WHERE ' + whereClauses.join(' AND ') : '';
     // ทุกหน่วยบริการที่ต้องกรอก (มีผลงาน + ยังไม่มีผลงาน — 28 พ.ย. 2569) ดู services/report-pairs.js
@@ -374,8 +374,8 @@ async function reportByYearRows(user, query = {}) {
     if (distid) { whereClauses.push('s.distid = ?'); params.push(distid); }
     if (hostype) { whereClauses.push('s.hostype = ?'); params.push(hostype); }
     addZoneFilter(whereClauses, params, 's.distid', query.zone);
-    addItypeFilter(whereClauses, 's.indicator_id', query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
-    whereClauses.push(activeIndicatorSql('s.indicator_id')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
+    addItypeFilter(whereClauses, 's.indicator_id', query.itype, 's.year_bh'); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+    whereClauses.push(activeIndicatorSql('s.indicator_id', 's.year_bh')); // เฉพาะตัวชี้วัดที่เปิดใช้งาน
 
     const whereStr = whereClauses.length > 0 ? 'WHERE ' + whereClauses.join(' AND ') : '';
     // ทุกหน่วยบริการที่ต้องกรอก (มีผลงาน + ยังไม่มีผลงาน — 28 พ.ย. 2569) ดู services/report-pairs.js
@@ -493,7 +493,7 @@ function chartMonthly(r) {
 
 const CHART_FROM_SQL = `
     FROM kpi_summary s
-    JOIN kpi_indicators i ON i.id = s.indicator_id
+    JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
     LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
     LEFT JOIN main_yut y ON y.id = COALESCE(mi.yut_id, i.main_yut)`;  // ยุทธศาสตร์: จากหมวดหมู่หลัก ถ้าไม่มีหมวดหมู่ใช้ kpi_indicators.main_yut
 
@@ -529,7 +529,7 @@ async function computeChartStats(user, q) {
         eqFilter('s.distid', distid, false);
         eqFilter('s.hostype', hostype, false);
         addZoneFilter(c, p, 's.distid', q.zone);
-        addItypeFilter(c, 's.indicator_id', q.itype);
+        addItypeFilter(c, 's.indicator_id', q.itype, 's.year_bh');
         const where = 'WHERE ' + c.join(' AND ');
 
         const groupQuery = (keySql, nameSql, extra = '') => db.query(`
@@ -781,7 +781,7 @@ async function recordingStatusByIndicator(user, query = {}) {
     if (distid) { indicatorWhere.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE distid = ?)'); params.push(distid); }
     if (hostype) { indicatorWhere.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE hostype = ?)'); params.push(hostype); }
     addZoneFilter(indicatorWhere, params, 'r.hospcode', query.zone, 'hos');
-    addItypeFilter(indicatorWhere, 'r.indicator_id', query.itype);
+    addItypeFilter(indicatorWhere, 'r.indicator_id', query.itype, 'r.year_bh');
 
     const whereStr = 'WHERE ' + indicatorWhere.join(' AND ');
 
@@ -795,7 +795,7 @@ async function recordingStatusByIndicator(user, query = {}) {
                 MAX(CASE WHEN NULLIF(TRIM(r.actual_value), '') IS NOT NULL THEN 1 ELSE 0 END) AS has_recorded,
                 MAX(CASE WHEN NULLIF(TRIM(r.target_value), '') IS NOT NULL THEN 1 ELSE 0 END) AS has_target
             FROM kpi_results r
-            JOIN kpi_indicators i ON i.id = r.indicator_id
+            JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
             ${whereStr}
             GROUP BY r.indicator_id, r.year_bh, r.hospcode
         )
@@ -816,7 +816,7 @@ async function recordingStatusByIndicator(user, query = {}) {
                  ELSE ROUND(SUM(hr.has_recorded) / COUNT(*) * 100, 2)
             END AS recording_pct
         FROM hospital_records hr
-        JOIN kpi_indicators i ON i.id = hr.indicator_id
+        JOIN kpi_indicators_fy i ON i.id = hr.indicator_id AND i.fiscal_year = hr.year_bh
         LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
         LEFT JOIN departments d ON d.id = i.dept_id
         GROUP BY i.id, hr.year_bh
@@ -891,7 +891,7 @@ async function recordingStatusByHospital(user, query = {}) {
     if (distid) { whereClauses.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE distid = ?)'); params.push(distid); }
     if (hostype) { whereClauses.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE hostype = ?)'); params.push(hostype); }
     addZoneFilter(whereClauses, params, 'r.hospcode', query.zone, 'hos');
-    addItypeFilter(whereClauses, 'r.indicator_id', query.itype);
+    addItypeFilter(whereClauses, 'r.indicator_id', query.itype, 'r.year_bh');
 
     const whereStr = 'WHERE ' + whereClauses.join(' AND ');
 
@@ -903,7 +903,7 @@ async function recordingStatusByHospital(user, query = {}) {
                 r.indicator_id,
                 MAX(CASE WHEN NULLIF(TRIM(r.actual_value), '') IS NOT NULL THEN 1 ELSE 0 END) AS has_recorded
             FROM kpi_results r
-            JOIN kpi_indicators i ON i.id = r.indicator_id
+            JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
             ${whereStr}
             GROUP BY r.hospcode, r.year_bh, r.indicator_id
         )
@@ -976,12 +976,12 @@ apiRouter.get('/report/recording-missing/by-hospital/:hospcode', authenticateTok
         const scope = await chartScopeClauses(user);
         const where = [...scope.c, 's.hospcode = ?'], params = [...scope.p, hospcode];
         if (dept_id) { where.push('s.dept_id = ?'); params.push(dept_id); }
-        addItypeFilter(where, 's.indicator_id', req.query.itype); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
+        addItypeFilter(where, 's.indicator_id', req.query.itype, 's.year_bh'); // ประเภทตัวชี้วัด (20 พ.ย. 2569)
         const src = reportPairsSql(year_bh);
         const [rows] = await db.query(`
             SELECT s.indicator_id, MAX(s.kpi_indicators_name) AS kpi_indicators_name, MAX(i.criterion) AS criterion, MAX(i.target_condition) AS target_condition,
                    MAX(i.result_formula) AS result_formula, MAX(s.main_indicator_name) AS main_indicator_name, MAX(s.dept_name) AS dept_name, MAX(s.target_value) AS target_value
-            FROM ${src.sql} s JOIN kpi_indicators i ON i.id = s.indicator_id
+            FROM ${src.sql} s JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
             WHERE ${where.join(' AND ')}
             GROUP BY s.indicator_id
             HAVING MAX(${RECORDED}) = 0
@@ -1028,14 +1028,14 @@ async function deptSummaryReport(user, query = {}) {
     // อำเภอ (28 พ.ย. 2569 — เดิมแถบนี้ไม่มีตัวกรองอำเภอ/กลุ่มงาน)
     if (distid) { cteWhere.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE distid = ?)'); cteParams.push(distid); }
     addZoneFilter(cteWhere, cteParams, 'r.hospcode', query.zone, 'hos');
-    addItypeFilter(cteWhere, 'r.indicator_id', query.itype);
+    addItypeFilter(cteWhere, 'r.indicator_id', query.itype, 'r.year_bh');
 
     const cteWhereStr = cteWhere.join(' AND ');
     // ประเภทตัวชี้วัด: กรองรายการตัวชี้วัดของกลุ่มงานด้วย (เดิมกรองเฉพาะส่วนนับการบันทึก — จำนวนตัวชี้วัดไม่เปลี่ยน 20 พ.ย. 2569)
-    const indItype = []; addItypeFilter(indItype, 'i.id', query.itype);
+    const indItype = []; addItypeFilter(indItype, 'i.id', query.itype, 'i.fiscal_year');
 
-    // params สำหรับ query หลัก
-    const queryParams = [...cteParams];
+    // params สำหรับ query หลัก (ปีงบของ JOIN kpi_indicators_fy — ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
+    const queryParams = [...cteParams, String(year_bh)];
     if (deptFilterParam != null) queryParams.push(deptFilterParam);
     let deptPick = '';
     if (dept_id) { deptPick = 'AND d.id = ?'; queryParams.push(dept_id); }
@@ -1061,7 +1061,7 @@ async function deptSummaryReport(user, query = {}) {
                 100.0 * SUM(IFNULL(ist.recorded_hosp, 0)) / NULLIF(SUM(IFNULL(ist.total_hosp, 0)), 0)
             , 1), 0) AS avg_coverage_pct
         FROM departments d
-        JOIN kpi_indicators i ON i.dept_id = d.id AND i.is_active = 1
+        JOIN kpi_indicators_fy i ON i.dept_id = d.id AND i.fiscal_year = ? AND i.is_active = 1
         LEFT JOIN ind_stats ist ON ist.indicator_id = i.id
         WHERE 1=1 ${deptFilter} ${deptPick} ${indItype.map(c => 'AND ' + c).join(' ')}
         GROUP BY d.id, d.dept_name
@@ -1070,7 +1070,7 @@ async function deptSummaryReport(user, query = {}) {
     const [[found], roster] = await Promise.all([
         db.query(sql, queryParams),
         // ทุกกลุ่มงานในขอบเขต แม้ไม่มีตัวชี้วัด + จำนวนตัวชี้วัดเปิด/ปิดการบันทึก (29 พ.ย. 2569)
-        loadDeptRoster(user, { dept_id, itype: query.itype }, { ownDeptOnly: true }),
+        loadDeptRoster(user, { year_bh, dept_id, itype: query.itype }, { ownDeptOnly: true }),
     ]);
     const rmap = new Map(roster.map(r => [String(r.dept_id), r]));
     const haveIds = new Set(found.map(r => String(r.dept_id)));
@@ -1142,7 +1142,7 @@ apiRouter.get('/report/by-dept-summary/hospitals', authenticateToken, async (req
         const [rows] = await db.query(`
             SELECT s.hospcode, MAX(COALESCE(s.hosname, s.hospcode)) AS hosname, MAX(s.hostype) AS hostype, MAX(s.distname) AS distname,
                    MAX(${RECORDED}) AS has_recorded
-            FROM ${src.sql} s JOIN kpi_indicators i ON i.id = s.indicator_id
+            FROM ${src.sql} s JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
             WHERE ${where.join(' AND ')}
             GROUP BY s.hospcode
             ${having}
@@ -1187,9 +1187,9 @@ apiRouter.get('/report/by-dept-summary/indicators', authenticateToken, async (re
         }
         if (req.query.distid) { cteWhere.push('r.hospcode IN (SELECT hoscode FROM chospital WHERE distid = ?)'); cteParams.push(req.query.distid); }
         addZoneFilter(cteWhere, cteParams, 'r.hospcode', req.query.zone, 'hos');
-        addItypeFilter(cteWhere, 'r.indicator_id', req.query.itype);
+        addItypeFilter(cteWhere, 'r.indicator_id', req.query.itype, 'r.year_bh');
         const cteWhereStr = cteWhere.join(' AND ');
-        const indItype = []; addItypeFilter(indItype, 'i.id', req.query.itype); // รายการตัวชี้วัดของกลุ่มงานตามประเภทด้วย
+        const indItype = []; addItypeFilter(indItype, 'i.id', req.query.itype, 'i.fiscal_year'); // รายการตัวชี้วัดของกลุ่มงานตามประเภทด้วย
 
         const sql = `
             WITH ind_stats AS (
@@ -1213,13 +1213,13 @@ apiRouter.get('/report/by-dept-summary/indicators', authenticateToken, async (re
                 CASE WHEN IFNULL(ist.total_hosp, 0) = 0 THEN 0
                      ELSE ROUND(IFNULL(ist.recorded_hosp, 0) / ist.total_hosp * 100, 1)
                 END AS recording_pct
-            FROM kpi_indicators i
+            FROM kpi_indicators_fy i
             LEFT JOIN ind_stats ist ON ist.indicator_id = i.id
             LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
-            WHERE i.dept_id = ? AND i.is_active = 1 ${indItype.map(c => 'AND ' + c).join(' ')}
+            WHERE i.fiscal_year = ? AND i.dept_id = ? AND i.is_active = 1 ${indItype.map(c => 'AND ' + c).join(' ')}
             ORDER BY recording_pct DESC, mi.main_indicator_name, i.kpi_indicators_name
         `;
-        const queryParams = [...cteParams, dept_id];
+        const queryParams = [...cteParams, String(year_bh), dept_id];
         const [rows] = await db.query(sql, queryParams);
         res.json({ success: true, data: rows });
     } catch (error) {

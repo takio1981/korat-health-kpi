@@ -10,7 +10,7 @@ const { loadBaseValues, baseKey } = require('./summary');
 
 const FROM_SQL = `
     FROM kpi_summary s
-    JOIN kpi_indicators i ON i.id = s.indicator_id
+    JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
     LEFT JOIN kpi_main_indicators mi ON mi.id = i.main_indicator_id
     LEFT JOIN main_yut y ON y.id = COALESCE(mi.yut_id, i.main_yut)`;
 const MONTH_LABELS = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
