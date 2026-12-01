@@ -1092,6 +1092,8 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
   — user_id ว่าง + hospcode = ผู้ใช้ของหน่วยบริการนั้น ไม่รวม super_admin, role ใน ROLE_SCOPE_OWN_DEPT ต้อง `dept_id IN deptIdsOf(user)` (dept_id ว่าง = ทุกกลุ่มงาน), ผู้ดูแลระดับพื้นที่ = ทุกกลุ่มงาน | ทั้งคู่ว่าง = ทุกคน
   — **แจ้งเตือนระดับหน่วยบริการใหม่ต้องใส่ `dept_id` = กลุ่มงานของตัวชี้วัด** (approve-kpi, reject-kpi, appeal-approve/reject ทำแล้ว)
   — mark-read เฉพาะแถวที่มองเห็น และ Rejected → Resubmit เฉพาะแถวที่อ่านจริง (เดิมส่ง id ใดก็ได้) | Test: `api/tests/notification-scope.test.js`
+- **ประเภทแจ้งเตือน = `NOTIFICATION_TYPES` ใน migrations/index.js** (คำสั่ง MODIFY ENUM ทุกจุดใช้ค่านี้ — เพิ่มประเภทใหม่ต้องเพิ่มที่นี่ + ci schema.sql; ประเภทที่ไม่อยู่ใน ENUM = INSERT ล้มเงียบ)
+  — แจ้งเตือนเข้าสู่ระบบ login/login_sso (เดิมไม่เคยถูกบันทึกเพราะไม่อยู่ใน ENUM) บันทึกเป็นอ่านแล้ว เก็บ 10 รายการล่าสุดต่อผู้ใช้ (`LOGIN_NOTIF_KEEP` core/notify.js) | Test: `login-notification.test.js`
 
 ### Single Session Enforcement (กัน login ซ้อน)
 - ตาราง `users` เพิ่ม 2 คอลัมน์: `active_session_id` VARCHAR(64) + `session_started_at` DATETIME + index `idx_active_session`

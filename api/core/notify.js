@@ -201,6 +201,8 @@ async function cleanupPendingApprovalNotifications(deletedUserId) {
     }
 }
 
+const LOGIN_NOTIF_KEEP = 10; // แจ้งเตือนเข้าสู่ระบบที่เก็บต่อผู้ใช้
+
 /**
  * ส่งการแจ้งเตือน login ทุกช่องทาง — fire-and-forget (ไม่ await)
  * 4 ช่องทาง: Local DB | LINE group (admin) | LINE personal (user) | Email | Telegram (admin)
@@ -216,14 +218,22 @@ async function sendLoginNotifications(user, ip, ua, provider) {
                            : 'SSO';
         const notifType   = provider === 'password' ? 'login' : 'login_sso';
 
-        // [1] Local DB — บันทึกใน notifications (ทุก user ทุก role)
+        // [1] Local DB — บันทึกใน notifications (ทุก user ทุก role) เป็นประวัติการเข้าสู่ระบบ
+        // 1 ธ.ค. 2569: เดิม type login/login_sso ไม่อยู่ใน ENUM → INSERT ล้มเงียบทุกครั้ง (ENUM เพิ่มใน migrations)
+        // บันทึกเป็น "อ่านแล้ว" (ไม่เพิ่มตัวนับทุกครั้งที่เข้าสู่ระบบ) และเก็บเฉพาะ LOGIN_NOTIF_KEEP รายการล่าสุดต่อผู้ใช้
+        // (รายการแจ้งเตือนแสดง 50 รายการล่าสุด — ไม่จำกัดแล้วแจ้งเตือนเข้าสู่ระบบจะดันแจ้งเตือนอนุมัติ/ส่งคืนออก)
         try {
             const notifTitle = provider === 'password' ? 'เข้าสู่ระบบสำเร็จ' : `เข้าสู่ระบบผ่าน ${providerLabel}`;
             await db.query(
-                `INSERT INTO notifications (user_id, type, title, message) VALUES (?, ?, ?, ?)`,
+                `INSERT INTO notifications (user_id, type, title, message, is_read) VALUES (?, ?, ?, ?, 1)`,
                 [user.id, notifType, notifTitle, `เวลา ${nowStr} | IP: ${ip}`]
             );
-        } catch (e) { /* ไม่ block ถ้า notifications ยังไม่มีตาราง */ }
+            await db.query(
+                `DELETE FROM notifications WHERE user_id = ? AND type IN ('login','login_sso') AND id NOT IN (
+                    SELECT id FROM (SELECT id FROM notifications WHERE user_id = ? AND type IN ('login','login_sso') ORDER BY id DESC LIMIT ${LOGIN_NOTIF_KEEP}) keep)`,
+                [user.id, user.id]
+            );
+        } catch (e) { console.warn('[sendLoginNotifications] local:', e.message); }
 
         // [2] LINE group + Telegram — admin_login category (super_admin / admin_ssj เท่านั้น)
         if (user.role === 'super_admin' || user.role === 'admin_ssj') {

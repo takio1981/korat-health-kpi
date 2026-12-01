@@ -535,7 +535,7 @@ CREATE TABLE IF NOT EXISTS `notifications` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) DEFAULT NULL,
   `hospcode` varchar(10) DEFAULT NULL,
-  `type` enum('approve','reject','info','appeal','target_request') NOT NULL,
+  `type` enum('approve','reject','info','appeal','target_request','login','login_sso') NOT NULL,
   `title` varchar(255) NOT NULL,
   `message` text DEFAULT NULL,
   `indicator_id` int(11) DEFAULT NULL,

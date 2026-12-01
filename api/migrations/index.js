@@ -12,6 +12,9 @@ const {
 // ========== Auto-create tables for Approval & Notification system ==========
 // เก็บ promise ไว้ (export เป็น migrationsReady) — tests ต้องรอให้ migration ชุดหลักเสร็จก่อนเริ่ม ไม่งั้น ALTER TABLE ที่ยัง
 // รันอยู่ชนกับ transaction ของ test เป็น MDL deadlock แบบสุ่ม ("Deadlock found when trying to get lock" — พบ 8 ต.ค. 2569)
+// ประเภทแจ้งเตือนทั้งหมด (notifications.type) — login/login_sso = แจ้งเตือนเข้าสู่ระบบ (core/notify.js sendLoginNotifications — เดิมไม่อยู่ใน ENUM จึงบันทึกไม่ได้เลย)
+const NOTIFICATION_TYPES = "'approve','reject','info','appeal','target_request','login','login_sso'";
+
 const migrationsReady = (async () => {
     try {
         await db.query(`
@@ -262,9 +265,10 @@ const migrationsReady = (async () => {
             }
         } catch (e) { console.warn('[INIT] line_relay_auth_key:', e.message); }
 
-        // เพิ่ม type 'appeal' ใน notifications
+        // เพิ่ม type 'appeal' ใน notifications — ใช้รายการเต็ม NOTIFICATION_TYPES (1 ธ.ค. 2569: เดิมตั้ง ENUM แคบกว่าทุกครั้งที่เริ่มระบบ
+        // เมื่อมีแถว login/login_sso แล้วคำสั่งนี้จะล้ม/ตัดค่า)
         try {
-            await db.query(`ALTER TABLE notifications MODIFY type ENUM('approve','reject','info','appeal') NOT NULL`);
+            await db.query(`ALTER TABLE notifications MODIFY type ENUM(${NOTIFICATION_TYPES}) NOT NULL`);
         } catch (e) { /* may already be correct */ }
 
         // เพิ่ม cid และ is_approved ใน users table
@@ -698,7 +702,7 @@ const migrationsReady = (async () => {
         `);
         // เพิ่ม type 'target_request' ใน notifications
         try {
-            await db.query(`ALTER TABLE notifications MODIFY type ENUM('approve','reject','info','appeal','target_request') NOT NULL`);
+            await db.query(`ALTER TABLE notifications MODIFY type ENUM(${NOTIFICATION_TYPES}) NOT NULL`);
         } catch (e) { /* may already be correct */ }
         // ขอบเขตแจ้งเตือนตามสิทธิ์/กลุ่มงาน/หน่วยบริการ (1 ธ.ค. 2569 — services/notification-scope.js):
         // scope_v เพิ่มด้วยค่าตั้งต้น 0 (แถวเดิม = กติกาเดิม — ผู้ใช้เลือก) แล้วเปลี่ยนค่าตั้งต้นเป็น 1 ให้แถวใหม่ทุกจุดใช้กติกาใหม่
