@@ -64,11 +64,11 @@ apiRouter.post('/approve-kpi', authenticateToken, isAdmin, async (req, res) => {
         // Create notifications for approved items (เฉพาะที่อนุมัติจริง)
         for (const item of changed) {
             const targetHospcode = item.hospcode || user.hospcode;
-            const [indRows] = await connection.query('SELECT kpi_indicators_name FROM kpi_indicators WHERE id = ?', [item.indicator_id]);
+            const [indRows] = await connection.query('SELECT kpi_indicators_name, dept_id FROM kpi_indicators WHERE id = ?', [item.indicator_id]);
             const indName = indRows.length > 0 ? indRows[0].kpi_indicators_name : `ตัวชี้วัด #${item.indicator_id}`;
             await connection.query(
-                'INSERT INTO notifications (hospcode, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [targetHospcode, 'approve', 'ตัวชี้วัดได้รับการอนุมัติ', `"${indName}" ปีงบ ${item.year_bh} ได้รับการอนุมัติถึงเดือน ${MONTH_TH[monthsThrough(item._through).slice(-1)[0]]} และล็อคข้อมูลเดือนนั้นแล้ว (เดือนถัดไปบันทึกต่อได้)`, item.indicator_id, item.year_bh, user.userId]
+                'INSERT INTO notifications (hospcode, dept_id, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [targetHospcode, indRows[0]?.dept_id ?? null, 'approve', 'ตัวชี้วัดได้รับการอนุมัติ', `"${indName}" ปีงบ ${item.year_bh} ได้รับการอนุมัติถึงเดือน ${MONTH_TH[monthsThrough(item._through).slice(-1)[0]]} และล็อคข้อมูลเดือนนั้นแล้ว (เดือนถัดไปบันทึกต่อได้)`, item.indicator_id, item.year_bh, user.userId]
             );
         }
 
@@ -433,13 +433,13 @@ apiRouter.post('/appeal-approve', authenticateToken, isAdmin, async (req, res) =
         );
 
         // ดึงชื่อตัวชี้วัด
-        const [indRows] = await db.query('SELECT kpi_indicators_name FROM kpi_indicators WHERE id = ?', [indicator_id]);
+        const [indRows] = await db.query('SELECT kpi_indicators_name, dept_id FROM kpi_indicators WHERE id = ?', [indicator_id]);
         const indName = indRows[0]?.kpi_indicators_name || `ID ${indicator_id}`;
 
         // แจ้ง hospcode
         await db.query(
-            "INSERT INTO notifications (hospcode, type, title, message, indicator_id, year_bh, created_by) VALUES (?, 'approve', ?, ?, ?, ?, ?)",
-            [hospcode, `อุทธรณ์ได้รับการอนุมัติ: ${indName}`, `การอุทธรณ์ได้รับการอนุมัติแล้ว ข้อมูลถูกปลดล็อค สามารถแก้ไขคะแนนได้${comment ? '\nความเห็น: ' + comment : ''}`, indicator_id, year_bh, user.userId]
+            "INSERT INTO notifications (hospcode, dept_id, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, 'approve', ?, ?, ?, ?, ?)",
+            [hospcode, indRows[0]?.dept_id ?? null, `อุทธรณ์ได้รับการอนุมัติ: ${indName}`, `การอุทธรณ์ได้รับการอนุมัติแล้ว ข้อมูลถูกปลดล็อค สามารถแก้ไขคะแนนได้${comment ? '\nความเห็น: ' + comment : ''}`, indicator_id, year_bh, user.userId]
         );
 
         await db.query(
@@ -482,13 +482,13 @@ apiRouter.post('/appeal-reject', authenticateToken, isAdmin, async (req, res) =>
         );
 
         // ดึงชื่อตัวชี้วัด
-        const [indRows] = await db.query('SELECT kpi_indicators_name FROM kpi_indicators WHERE id = ?', [indicator_id]);
+        const [indRows] = await db.query('SELECT kpi_indicators_name, dept_id FROM kpi_indicators WHERE id = ?', [indicator_id]);
         const indName = indRows[0]?.kpi_indicators_name || `ID ${indicator_id}`;
 
         // แจ้ง hospcode
         await db.query(
-            "INSERT INTO notifications (hospcode, type, title, message, indicator_id, year_bh, created_by) VALUES (?, 'reject', ?, ?, ?, ?, ?)",
-            [hospcode, `อุทธรณ์ถูกปฏิเสธ: ${indName}`, `การอุทธรณ์ถูกปฏิเสธ ข้อมูลยังคงถูกล็อค\nเหตุผล: ${comment}`, indicator_id, year_bh, user.userId]
+            "INSERT INTO notifications (hospcode, dept_id, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, 'reject', ?, ?, ?, ?, ?)",
+            [hospcode, indRows[0]?.dept_id ?? null, `อุทธรณ์ถูกปฏิเสธ: ${indName}`, `การอุทธรณ์ถูกปฏิเสธ ข้อมูลยังคงถูกล็อค\nเหตุผล: ${comment}`, indicator_id, year_bh, user.userId]
         );
 
         await db.query(

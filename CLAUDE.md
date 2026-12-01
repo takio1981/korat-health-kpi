@@ -1085,6 +1085,14 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - API: `GET /my-action-access` (ทุก role), `GET /role-action-access` + `PUT /role-action-access` (super_admin
   เท่านั้น)
 
+### ขอบเขตแจ้งเตือนในระบบ (local) ตามสิทธิ์ / กลุ่มงาน / หน่วยบริการ (1 ธ.ค. 2569 — ผู้ใช้เลือก: หน่วยงาน = กลุ่มงาน, ตามสิทธิ์ + กลุ่มงาน, อ่านแล้วรายคน, เฉพาะแจ้งเตือนใหม่)
+- `services/notification-scope.js` `notificationVisibility(user)` / `notificationReadExpr(user)` / `markNotificationsRead(conn, user, ids)` — ใช้ใน GET `/notifications`, `/notifications/unread-count`, POST `/notifications/mark-read` (routes/review.js)
+- `notifications.scope_v` (migration เพิ่มด้วยค่า 0 = แถวเดิมใช้กติกาเดิม แล้วตั้ง DEFAULT 1 → **ทุก INSERT ใหม่ได้กติกาใหม่เอง ไม่ต้องระบุ**) + `notifications.dept_id` + ตาราง `notification_reads` (notification_id, user_id PK, FK CASCADE)
+  — user_id มีค่า = เฉพาะคนนั้น (⚠️ เดิม `user_id = ? OR hospcode = ?` → แจ้งเตือนถึงผู้ดูแลที่ใส่ hospcode ไว้ ผู้ใช้ทุกคนในหน่วยบริการนั้นเห็น — ข้อมูลจริง 30 แถว/101 ผู้ใช้)
+  — user_id ว่าง + hospcode = ผู้ใช้ของหน่วยบริการนั้น ไม่รวม super_admin, role ใน ROLE_SCOPE_OWN_DEPT ต้อง `dept_id IN deptIdsOf(user)` (dept_id ว่าง = ทุกกลุ่มงาน), ผู้ดูแลระดับพื้นที่ = ทุกกลุ่มงาน | ทั้งคู่ว่าง = ทุกคน
+  — **แจ้งเตือนระดับหน่วยบริการใหม่ต้องใส่ `dept_id` = กลุ่มงานของตัวชี้วัด** (approve-kpi, reject-kpi, appeal-approve/reject ทำแล้ว)
+  — mark-read เฉพาะแถวที่มองเห็น และ Rejected → Resubmit เฉพาะแถวที่อ่านจริง (เดิมส่ง id ใดก็ได้) | Test: `api/tests/notification-scope.test.js`
+
 ### Single Session Enforcement (กัน login ซ้อน)
 - ตาราง `users` เพิ่ม 2 คอลัมน์: `active_session_id` VARCHAR(64) + `session_started_at` DATETIME + index `idx_active_session`
 - หลักการ: 1 user = 1 active session — login ใหม่ขณะมี session ที่อื่นอยู่จะถูก block (ถ้า last_seen ≤ 5 นาที)

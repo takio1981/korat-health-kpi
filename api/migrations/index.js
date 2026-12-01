@@ -700,6 +700,22 @@ const migrationsReady = (async () => {
         try {
             await db.query(`ALTER TABLE notifications MODIFY type ENUM('approve','reject','info','appeal','target_request') NOT NULL`);
         } catch (e) { /* may already be correct */ }
+        // ขอบเขตแจ้งเตือนตามสิทธิ์/กลุ่มงาน/หน่วยบริการ (1 ธ.ค. 2569 — services/notification-scope.js):
+        // scope_v เพิ่มด้วยค่าตั้งต้น 0 (แถวเดิม = กติกาเดิม — ผู้ใช้เลือก) แล้วเปลี่ยนค่าตั้งต้นเป็น 1 ให้แถวใหม่ทุกจุดใช้กติกาใหม่
+        try { await db.query('ALTER TABLE notifications ADD COLUMN scope_v TINYINT NOT NULL DEFAULT 0'); } catch (e) {}
+        try { await db.query('ALTER TABLE notifications ALTER COLUMN scope_v SET DEFAULT 1'); } catch (e) {}
+        try { await db.query('ALTER TABLE notifications ADD COLUMN dept_id INT NULL'); } catch (e) {}
+        try { await db.query('CREATE INDEX IF NOT EXISTS idx_notifications_hos_scope ON notifications (hospcode, scope_v)'); } catch (e) {}
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS notification_reads (
+                notification_id INT NOT NULL,
+                user_id INT NOT NULL,
+                read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (notification_id, user_id),
+                INDEX idx_notification_reads_user (user_id),
+                CONSTRAINT fk_notification_reads_notif FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
+            )
+        `);
 
         // ========== Feedback Board ==========
         await db.query(`

@@ -706,6 +706,7 @@ const SYSTEMS: SopSystem[] = [
   ],
   notes:[
     '4 ช่องทาง: [1] Local DB (ทุก user) [2] LINE group admin [3] LINE personal user [4] Email [5] Telegram admin',
+    'ขอบเขตแจ้งเตือนในระบบ (1 ธ.ค. 2569 — services/notification-scope.js): notifications.scope_v = 1 (ค่าตั้งต้นของแถวใหม่) → user_id มีค่า = เฉพาะผู้ใช้คนนั้น | ระดับหน่วยบริการ (user_id ว่าง) = ผู้ใช้ของ hospcode นั้น ไม่รวม super_admin + role ใน ROLE_SCOPE_OWN_DEPT ต้องมี notifications.dept_id (กลุ่มงานของตัวชี้วัด) อยู่ใน deptIdsOf(user) | อ่านแล้วของแถวระดับหน่วยบริการ = notification_reads (รายคน) | mark-read เฉพาะแถวที่มองเห็น (Rejected → Resubmit ตามแถวที่อ่านจริง) | แถวเดิม scope_v = 0 ใช้กติกาเดิม',
     'LINE group + Telegram: เฉพาะ super_admin/admin_ssj | LINE personal: ทุก user ที่ผูก line_user_id',
     'unreadCount$ BehaviorSubject ใน AuthService ← layout poll ทุกครั้งที่ load',
     'show_on_header=1 → banner ติดทุกหน้า | show_on_login=1 → แสดงบน login page',

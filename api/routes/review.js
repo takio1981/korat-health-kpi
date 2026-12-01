@@ -9,6 +9,7 @@ const { indicatorsOutsideOwnDept, OUTSIDE_DEPT_MESSAGE, ROLE_SCOPE_ALL_HOSPCODE_
 const { cascadeSubResultsStatus } = require('../services/hierarchy');
 const { reviewStatusConflicts, reviewItemWhere, monthList, LOCKED_SQL } = require('../services/review-status');
 const { scheduleSummaryRefresh } = require('../services/summary');
+const { notificationVisibility, notificationReadExpr, markNotificationsRead } = require('../services/notification-scope');
 
 // ========== Rejection & Notification APIs ==========
 
@@ -70,7 +71,7 @@ apiRouter.post('/reject-kpi', authenticateToken, isAdmin, async (req, res) => {
             );
 
             // Get indicator name for notification
-            const [indRows] = await connection.query('SELECT kpi_indicators_name FROM kpi_indicators WHERE id = ?', [indicator_id]);
+            const [indRows] = await connection.query('SELECT kpi_indicators_name, dept_id FROM kpi_indicators WHERE id = ?', [indicator_id]);
             const indName = indRows.length > 0 ? indRows[0].kpi_indicators_name : `ตัวชี้วัด #${indicator_id}`;
 
             // สร้างชื่อเดือนไทยสำหรับ notification
@@ -80,8 +81,8 @@ apiRouter.post('/reject-kpi', authenticateToken, isAdmin, async (req, res) => {
 
             // Create notification for the hospcode owner
             await connection.query(
-                'INSERT INTO notifications (hospcode, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [targetHospcode, 'reject', 'ตัวชี้วัดถูกส่งคืนแก้ไข', `"${indName}" ปีงบ ${year_bh} ถูกส่งคืนแก้ไข${monthsMsg} เหตุผล: ${comment.trim()}`, indicator_id, year_bh, user.userId]
+                'INSERT INTO notifications (hospcode, dept_id, type, title, message, indicator_id, year_bh, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [targetHospcode, indRows[0]?.dept_id ?? null, 'reject', 'ตัวชี้วัดถูกส่งคืนแก้ไข', `"${indName}" ปีงบ ${year_bh} ถูกส่งคืนแก้ไข${monthsMsg} เหตุผล: ${comment.trim()}`, indicator_id, year_bh, user.userId]
             );
         }
 
@@ -102,12 +103,14 @@ apiRouter.post('/reject-kpi', authenticateToken, isAdmin, async (req, res) => {
     }
 });
 
-// ดึงรายการแจ้งเตือนของผู้ใช้
+// ดึงรายการแจ้งเตือนของผู้ใช้ — ขอบเขตตามสิทธิ์/กลุ่มงาน/หน่วยบริการ + อ่านแล้วรายคน (services/notification-scope.js — 1 ธ.ค. 2569)
 apiRouter.get('/notifications', authenticateToken, async (req, res) => {
     const user = req.user;
     try {
+        const vis = notificationVisibility(user);
+        const rd = notificationReadExpr(user);
         const [rows] = await db.query(
-            `SELECT n.*, u.firstname AS created_by_name, u.lastname AS created_by_lastname,
+            `SELECT n.*, ${rd.sql} AS _read, u.firstname AS created_by_name, u.lastname AS created_by_lastname,
                     (SELECT COUNT(*) FROM kpi_rejection_comments rc
                      WHERE rc.indicator_id = n.indicator_id AND rc.year_bh = n.year_bh
                      AND rc.hospcode = n.hospcode AND rc.type = 'reply'
@@ -117,24 +120,26 @@ apiRouter.get('/notifications', authenticateToken, async (req, res) => {
                      AND r.hospcode = n.hospcode ORDER BY r.month_bh LIMIT 1) AS kpi_status
              FROM notifications n
              LEFT JOIN users u ON n.created_by = u.id
-             WHERE n.user_id = ? OR n.hospcode = ? OR (n.user_id IS NULL AND n.hospcode IS NULL)
+             WHERE ${vis.sql}
              ORDER BY n.created_at DESC LIMIT 50`,
-            [user.userId, user.hospcode]
+            [...rd.params, ...vis.params]
         );
+        for (const r of rows) { r.is_read = r._read ? 1 : 0; delete r._read; }
         res.json({ success: true, data: rows });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 });
 
-// นับจำนวนแจ้งเตือนที่ยังไม่อ่าน
+// นับจำนวนแจ้งเตือนที่ยังไม่อ่าน (ของผู้ใช้คนนี้)
 apiRouter.get('/notifications/unread-count', authenticateToken, async (req, res) => {
     const user = req.user;
     try {
+        const vis = notificationVisibility(user);
+        const rd = notificationReadExpr(user);
         const [rows] = await db.query(
-            `SELECT COUNT(*) AS count FROM notifications
-             WHERE is_read = 0 AND (user_id = ? OR hospcode = ? OR (user_id IS NULL AND hospcode IS NULL))`,
-            [user.userId, user.hospcode]
+            `SELECT COUNT(*) AS count FROM notifications n WHERE ${vis.sql} AND NOT ${rd.sql}`,
+            [...vis.params, ...rd.params]
         );
         res.json({ success: true, count: rows[0].count });
     } catch (error) {
@@ -142,46 +147,25 @@ apiRouter.get('/notifications/unread-count', authenticateToken, async (req, res)
     }
 });
 
-// Mark notifications as read
+// Mark notifications as read — เฉพาะแจ้งเตือนที่ผู้ใช้มองเห็น (เดิมส่ง id ใดก็ได้ → เปลี่ยนสถานะผลงานของหน่วยบริการอื่นได้)
 apiRouter.post('/notifications/mark-read', authenticateToken, async (req, res) => {
     const user = req.user;
-    const { ids, all } = req.body;
+    const { ids, all } = req.body || {};
     try {
-        // ดึง rejection notifications ที่ยังไม่อ่าน ก่อน mark as read
         let rejNotifs = [];
         if (all) {
-            const [rows] = await db.query(
-                `SELECT indicator_id, year_bh, hospcode FROM notifications
-                 WHERE type = 'reject' AND is_read = 0 AND indicator_id IS NOT NULL
-                 AND (user_id = ? OR hospcode = ? OR (user_id IS NULL AND hospcode IS NULL))`,
-                [user.userId, user.hospcode]
-            );
-            rejNotifs = rows;
-            await db.query(
-                `UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND (user_id = ? OR hospcode = ? OR (user_id IS NULL AND hospcode IS NULL))`,
-                [user.userId, user.hospcode]
-            );
+            rejNotifs = (await markNotificationsRead(db, user, null)).rejects;
         } else if (ids && Array.isArray(ids) && ids.length > 0) {
-            const [rows] = await db.query(
-                `SELECT indicator_id, year_bh, hospcode FROM notifications
-                 WHERE id IN (?) AND type = 'reject' AND is_read = 0 AND indicator_id IS NOT NULL`,
-                [ids]
-            );
-            rejNotifs = rows;
-            await db.query(
-                `UPDATE notifications SET is_read = 1 WHERE id IN (?) AND (user_id = ? OR hospcode = ? OR (user_id IS NULL AND hospcode IS NULL))`,
-                [ids, user.userId, user.hospcode]
-            );
+            const clean = ids.map(Number).filter(n => Number.isInteger(n) && n > 0);
+            if (clean.length) rejNotifs = (await markNotificationsRead(db, user, clean)).rejects;
         }
 
         // เมื่ออ่านแจ้งเตือนตีกลับแล้ว → เปลี่ยนสถานะจาก Rejected เป็น Resubmit
         for (const n of rejNotifs) {
-            if (n.indicator_id && n.year_bh && n.hospcode) {
-                await db.query(
-                    `UPDATE kpi_results SET status = 'Resubmit' WHERE indicator_id = ? AND year_bh = ? AND hospcode = ? AND status = 'Rejected'`,
-                    [n.indicator_id, n.year_bh, n.hospcode]
-                );
-            }
+            await db.query(
+                `UPDATE kpi_results SET status = 'Resubmit' WHERE indicator_id = ? AND year_bh = ? AND hospcode = ? AND status = 'Rejected'`,
+                [n.indicator_id, n.year_bh, n.hospcode]
+            );
         }
 
         scheduleSummaryRefresh(rejNotifs); // อัปเดต kpi_summary ทันที (สถานะ/ล็อค/ผลงานในรายงาน)
