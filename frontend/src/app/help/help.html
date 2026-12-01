@@ -2195,13 +2195,18 @@
           </div>
           <div>
             <h2 class="text-xl font-bold text-gray-800">14. ผู้ใช้งานออนไลน์ (Realtime)</h2>
-            <p class="text-xs text-gray-400">ตรวจสอบผู้ใช้ที่กำลังใช้งานระบบ — super_admin เท่านั้น</p>
+            <p class="text-xs text-gray-400">ตรวจสอบผู้ใช้ที่กำลังใช้งานระบบ — เปิดตามสิทธิ์ที่ผู้ดูแลระบบตั้งไว้</p>
           </div>
         </div>
         <div class="bg-green-50 border border-green-200 rounded-xl p-4 space-y-3">
           <div class="text-xs text-gray-700">
             <i class="fas fa-info-circle text-green-600 mr-1"></i>
             ระบบติดตาม <b>last_seen_at</b> ในตาราง <code>users</code> ทุกครั้งที่ user เรียก API (throttle 1 ครั้ง/นาที/user กัน DB overload)
+          </div>
+          <div class="text-xs text-gray-700">
+            <i class="fas fa-filter text-teal-600 mr-1"></i>
+            <b>แสดงเฉพาะผู้ใช้ในขอบเขตของท่าน</b> (ข้อความใต้หัวหน้าบอกขอบเขต): ผู้ดูแล รพ./รพ.สต./สสอ. = ผู้ใช้ของหน่วยบริการตนเอง,
+            ผู้ดูแล CUP = ทุกหน่วยบริการในอำเภอ, ผู้ดูแล สสจ. = ผู้ใช้ของกลุ่มงานตนเอง, ผู้ดูแลระบบสูงสุด = ทั้งหมด
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <div class="bg-white rounded-lg p-3 border border-green-200">

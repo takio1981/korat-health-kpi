@@ -991,7 +991,8 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - ตาราง `users` เพิ่ม 3 คอลัมน์: `last_seen_at` DATETIME + `last_seen_ip` VARCHAR(64) + `last_seen_ua` VARCHAR(255) + index `idx_last_seen_at`
 - `authenticateToken` middleware: อัปเดต `last_seen_at = NOW()` + ip + ua ทุก request
   - **Throttle 1 ครั้ง/นาที/user** ผ่าน `_lastSeenCache` Map (กัน DB overload)
-- Endpoint `GET /online-users?window=N` (super_admin) — filter `last_seen_at >= NOW() - INTERVAL N MINUTE` (1-1440 นาที)
+- Endpoint `GET /online-users?window=N` (isSuperAdmin + สิทธิ์หน้า online-users — ฐานจริงเปิดให้ admin_hos/admin_sso/admin_cup) — filter `last_seen_at >= NOW() - INTERVAL N MINUTE` (1-1440 นาที)
+  — **ขอบเขตตามผู้เรียก (1 ธ.ค. 2569)** `services/online-users.js` `onlineUsersScope(user)`: ROLE_SCOPE_HOSPCODE = หน่วยบริการตน, ROLE_SCOPE_DISTRICT = อำเภอตน (h.distid), ROLE_SCOPE_OWN_DEPT = `u.dept_id IN deptIdsOf()` (รวมกันได้), super_admin = ทั้งหมด, ข้อมูลขอบเขตไม่ครบ = `1 = 0` — คืน `stats.scope` (ข้อความ `#online-scope` ในหน้า) ⚠️ เดิมคืนผู้ใช้ทั้งจังหวัด + IP | Test: `api/tests/online-users-scope.test.js`
 - UI `/online-users` — auto-refresh 5-60s, filter role + time window, สถานะ dot สีตาม idle_seconds (<60/<300/<900/>900)
 - Parse user-agent ฝั่ง frontend (Windows/Android/iOS/macOS/Linux × Edge/Chrome/Firefox/Safari)
 

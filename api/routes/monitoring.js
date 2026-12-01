@@ -9,6 +9,7 @@ const { SECRET_KEY } = require('../core/security');
 const { apiRouter } = require('../core/router');
 const { authenticateToken, isAnyAdmin, isSuperAdmin } = require('../core/auth');
 const { captureError } = require('../core/errors');
+const { onlineUsersScope } = require('../services/online-users');
 
 // --- Log Management ---
 apiRouter.get('/logs/backup', authenticateToken, isSuperAdmin, async (req, res) => {
@@ -325,6 +326,8 @@ apiRouter.delete('/admin/error-logs/clear-resolved', authenticateToken, isSuperA
 apiRouter.get('/online-users', authenticateToken, isSuperAdmin, async (req, res) => {
     try {
         const windowMin = Math.max(1, Math.min(1440, parseInt(req.query.window || '5', 10))); // 1 นาที - 24 ชม
+        // ขอบเขตตามบทบาทของผู้เรียก (1 ธ.ค. 2569) — เดิมคืนผู้ใช้ทั้งจังหวัดให้ทุก role ที่เปิดหน้านี้
+        const scope = await onlineUsersScope(req.user);
         const [rows] = await db.query(
             `SELECT u.id, u.username, u.role, u.firstname, u.lastname, u.hospcode,
                     u.last_seen_at, u.last_seen_ip, u.last_seen_ua,
@@ -336,8 +339,9 @@ apiRouter.get('/online-users', authenticateToken, isSuperAdmin, async (req, res)
              LEFT JOIN co_district dist ON dist.distid = h.distid
              WHERE u.last_seen_at IS NOT NULL
                AND u.last_seen_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+               ${scope.clauses.map(c => 'AND ' + c).join(' ')}
              ORDER BY u.last_seen_at DESC`,
-            [windowMin]
+            [windowMin, ...scope.params]
         );
         // สถิติสรุปแยก role
         const stats = {
@@ -345,6 +349,7 @@ apiRouter.get('/online-users', authenticateToken, isSuperAdmin, async (req, res)
             by_role: {},
             window_min: windowMin,
             server_time: new Date().toISOString(),
+            scope: scope.label,
         };
         for (const r of rows) {
             stats.by_role[r.role] = (stats.by_role[r.role] || 0) + 1;

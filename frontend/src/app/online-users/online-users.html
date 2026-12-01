@@ -9,6 +9,9 @@
         <p class="text-[11px] sm:text-xs text-gray-400 mt-1">
           ตรวจสอบผู้ใช้ที่กำลังใช้งานระบบ — อัปเดตอัตโนมัติทุก {{ refreshIntervalSec }} วินาที
         </p>
+        <p *ngIf="stats.scope" id="online-scope" class="text-[11px] sm:text-xs text-teal-700 mt-1">
+          <i class="fas fa-filter mr-1"></i>แสดงเฉพาะผู้ใช้ในขอบเขต: {{ stats.scope }}
+        </p>
       </div>
       <div class="flex items-center gap-2">
         <span class="hidden sm:inline text-[10px] text-gray-400">อัปเดตล่าสุด: {{ lastUpdated | date:'HH:mm:ss' }}</span>
