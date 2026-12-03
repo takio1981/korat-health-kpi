@@ -41,7 +41,7 @@ export const canHaveExtraDepts = (role: string) => ROLE_MULTI_DEPT.includes(role
             <tr *ngFor="let r of requests" class="border-t border-gray-100 dept-req-row">
               <td class="px-2 py-2">{{ r.firstname }} {{ r.lastname }}<div class="text-[10px] text-gray-400">{{ r.username }} · {{ r.role }} · หลัก: {{ r.primary_dept_name || '-' }}</div></td>
               <td class="px-2 py-2 font-bold text-gray-800">{{ r.dept_name }}</td>
-              <td class="px-2 py-2 text-gray-600">{{ r.request_note || '-' }}<div class="text-[10px] text-gray-400">{{ r.requested_at | date:'d MMM yy HH:mm' }}</div></td>
+              <td class="px-2 py-2 text-gray-600"><ul *ngIf="r.reason_labels?.length" class="list-disc ps-4"><li *ngFor="let l of r.reason_labels">{{ l }}</li></ul><div *ngIf="r.request_note">รายละเอียด: {{ r.request_note }}</div><span *ngIf="!r.reason_labels?.length && !r.request_note">-</span><div class="text-[10px] text-gray-400">{{ r.requested_at | date:'d MMM yy HH:mm' }}</div></td>
               <td class="px-2 py-2 text-right whitespace-nowrap">
                 <button type="button" (click)="decide(r, true)" class="px-2 py-1 rounded-lg bg-green-600 text-white font-bold me-1"><i class="fas fa-check me-1"></i>อนุมัติ</button>
                 <button type="button" (click)="decide(r, false)" class="px-2 py-1 rounded-lg bg-white border border-red-300 text-red-700 font-bold"><i class="fas fa-times me-1"></i>ไม่อนุมัติ</button>

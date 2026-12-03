@@ -1092,6 +1092,8 @@ const migrationsReady = (async () => {
                 INDEX idx_user_dept_status (status, dept_id)
             ) COMMENT 'กลุ่มงานเพิ่มเติมของผู้ใช้ (ดูแลตัวชี้วัดข้ามกลุ่มงาน)'`); }
             }
+            // เหตุผลที่ขอเพิ่มกลุ่มงาน (3 ธ.ค. 2569) — รหัสเหตุผล (checkbox) คั่นจุลภาค ดู DEPT_ADD_REASONS ใน services/user-departments.js (แถวเดิม = NULL)
+            try { await db.query('ALTER TABLE user_departments ADD COLUMN IF NOT EXISTS request_reasons VARCHAR(255) NULL AFTER request_note'); } catch (e) { console.warn('⚠️ user_departments.request_reasons:', e.message); }
             // คำขอเปลี่ยนสิทธิ์การใช้งาน (Role) (23 พ.ย. 2569) — status pending | approved | rejected | cancelled (ไม่ใส่ FK: ใช้ได้ทุกชนิดตาราง users)
             await db.query(`CREATE TABLE IF NOT EXISTS user_role_requests (
                 id INT AUTO_INCREMENT PRIMARY KEY,

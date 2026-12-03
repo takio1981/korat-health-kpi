@@ -13,9 +13,9 @@ describe('กลุ่มงานเพิ่มเติม — ฟังก�
     expect(desiredDeptIds([], new Set([1, 2]), [1, 2], 1)).toEqual([2]);
   });
   it('สิทธิ์ที่มีกลุ่มงานเพิ่มเติมได้ = ผู้ใช้ทั่วไป (ตรงกับ backend ROLE_MULTI_DEPT)', () => {
-    expect(ROLE_MULTI_DEPT).toEqual(['user_ssj', 'user_hos', 'user_sso', 'user_cup', 'user']);
+    expect(ROLE_MULTI_DEPT).toEqual(['user_ssj', 'user_hos', 'user_sso', 'user_cup', 'user', 'admin_ssj', 'admin_cup', 'admin_hos', 'admin_sso']);
     expect(canHaveExtraDepts('user_hos')).toBe(true);
-    expect(canHaveExtraDepts('admin_ssj')).toBe(false);
+    expect(canHaveExtraDepts('admin_ssj')).toBe(true);   // 3 ธ.ค. 2569: ผู้ดูแลทุกระดับมีกลุ่มงานเพิ่มเติมได้ (ยกเว้น super_admin)
     expect(canHaveExtraDepts('super_admin')).toBe(false);
   });
 });
@@ -61,9 +61,9 @@ describe('MyDepartmentsComponent', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('#my-departments-modal')?.textContent).toContain('รออนุมัติ');
-    c.reqDept = 7; c.reqNote = 'ดูแลตัวชี้วัด ค';
+    c.reqDept = 7; c.reqNote = 'ดูแลตัวชี้วัด ค'; c.toggleReason('indicator_owner', true);
     c.request();
     const req = http.expectOne(r => r.url.includes('/my-departments/request'));
-    expect(req.request.body).toEqual({ dept_id: 7, note: 'ดูแลตัวชี้วัด ค' });
+    expect(req.request.body).toEqual({ dept_id: 7, reasons: ['indicator_owner'], note: 'ดูแลตัวชี้วัด ค' });
   });
 });

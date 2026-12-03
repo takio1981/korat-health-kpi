@@ -12,15 +12,15 @@ import { Title } from '@angular/platform-browser';
 import { CommandPaletteComponent } from '../shared/command-palette/command-palette';
 import { ZoneBadgeComponent, HospitalZoneService } from '../shared/zone-badge';
 import { MascotAssistantComponent } from '../shared/mascot/mascot-assistant';
-import { MyDepartmentsComponent, ROLE_MULTI_DEPT } from '../shared/my-departments';
+import { ROLE_MULTI_DEPT } from '../shared/my-departments';
+import { MyDeptHubComponent } from '../shared/my-dept-hub';
 import { MyRoleRequestComponent } from '../shared/my-role-request';
-import { MyDeptChangeComponent } from '../shared/my-dept-change';
 import { MascotService } from '../shared/mascot/mascot.service';
 
 @Component({
   selector: 'app-layout',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, RouterOutlet, CommandPaletteComponent, ZoneBadgeComponent, MascotAssistantComponent, MyDepartmentsComponent, MyRoleRequestComponent, MyDeptChangeComponent, FestivalBackdropComponent],
+  imports: [CommonModule, FormsModule, RouterModule, RouterOutlet, CommandPaletteComponent, ZoneBadgeComponent, MascotAssistantComponent, MyDeptHubComponent, MyRoleRequestComponent, FestivalBackdropComponent],
   templateUrl: './layout.html',
   styleUrls: ['./layout.css']
 })
@@ -59,16 +59,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
   isSuperAdmin: boolean = false;
   /** ผู้ใช้ทั่วไป — มีกลุ่มงานเพิ่มเติมได้ (เมนู กลุ่มงานของฉัน) */
   get canMultiDept(): boolean { return ROLE_MULTI_DEPT.includes(this.authService.getUserRole()); }
-  @ViewChild('myDepts') myDepts?: MyDepartmentsComponent;
-  openMyDepartments() { this.showProfileDropdown = false; this.myDepts?.open(); }
+  @ViewChild('myDepts') myDepts?: MyDeptHubComponent;
+  openMyDepartments() { this.showProfileDropdown = false; this.myDepts?.open('add'); }
   /** ขอเปลี่ยนสิทธิ์การใช้งาน (23 พ.ย. 2569) — ทุกสิทธิ์ยกเว้น super_admin */
   get canRequestRole(): boolean { const r = this.authService.getUserRole(); return !!r && r !== 'super_admin'; }
   @ViewChild('myRoleReq') myRoleReq?: MyRoleRequestComponent;
   openMyRoleRequest() { this.showProfileDropdown = false; this.myRoleReq?.open(); }
-  /** ขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก) (3 ธ.ค. 2569) — ทุกสิทธิ์ยกเว้น super_admin, super_admin เท่านั้นที่อนุมัติ */
-  get canRequestDeptChange(): boolean { const r = this.authService.getUserRole(); return !!r && r !== 'super_admin'; }
-  @ViewChild('myDeptChange') myDeptChange?: MyDeptChangeComponent;
-  openMyDeptChange() { this.showProfileDropdown = false; this.myDeptChange?.open(); }
   currentUser: any = null;
   systemVersion: string = 'v1.0.0';
   pendingKpiCount: number = 0;

@@ -1,7 +1,7 @@
 // ขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก) (3 ธ.ค. 2569) — ผู้ใช้/ผู้ดูแลทุกระดับ (ยกเว้น super_admin) เลือกกลุ่มงานใหม่ + เหตุผล (checkbox)
 // → ผู้ดูแลระบบสูงสุด (super_admin) เท่านั้นที่อนุมัติ | เปิดจากเมนูโปรไฟล์ (layout)
 // backend: GET|POST /my-dept-change, POST /dept-change-requests/:id/cancel — รายการเหตุผลมาจาก backend (ไม่ hardcode ซ้ำ)
-import { Component, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, Input, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import Swal from 'sweetalert2';
@@ -25,41 +25,48 @@ export function deptChangeFormError(toDept: number | '' | null, reasons: string[
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
+  <ng-container *ngIf="embedded; else modalTpl"><ng-container *ngTemplateOutlet="bodyTpl"></ng-container></ng-container>
+  <ng-template #modalTpl>
   <div *ngIf="show" class="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4" (click)="close()">
     <div id="my-dept-change-modal" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-auto card-scroll" (click)="$event.stopPropagation()">
       <div class="flex items-center justify-between p-4 border-b border-gray-100">
         <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-right-left text-blue-500 me-2"></i>ขอเปลี่ยนกลุ่มงาน</h3>
         <button type="button" (click)="close()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
       </div>
+      <ng-container *ngTemplateOutlet="bodyTpl"></ng-container>
+    </div>
+  </div>
+  </ng-template>
+  <ng-template #bodyTpl>
       <div class="p-4 space-y-3 text-sm" *ngIf="data; else loadingTpl">
         <div class="flex items-center gap-2">
           <span class="text-xs text-gray-500">กลุ่มงานปัจจุบัน</span>
-          <span id="my-dept-current" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">{{ data.current?.dept_name || 'ไม่ระบุ' }}</span>
+          <span id="my-dept-change-current" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">{{ data.current?.dept_name || 'ไม่ระบุ' }}</span>
         </div>
         <div *ngIf="!data.eligible" class="text-xs text-gray-500 bg-gray-50 rounded-lg p-2">บัญชีผู้ดูแลระบบสูงสุดไม่ใช้การขอเปลี่ยนกลุ่มงาน (แก้ไขได้ที่หน้าจัดการผู้ใช้งานโดยตรง)</div>
 
-        <div *ngIf="data.pending as p" id="my-dept-pending" class="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1">
+        <div *ngIf="data.pending as p" id="my-dept-change-pending" class="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1">
           <div class="text-xs font-bold text-amber-800"><i class="fas fa-hourglass-half me-1"></i>คำขอรออนุมัติ: {{ p.from_dept_name || 'ไม่ระบุ' }} → {{ p.to_dept_name }}</div>
           <div class="text-[11px] text-amber-900">เหตุผล: {{ p.reason_labels.join(', ') }}<span *ngIf="p.request_note"> ({{ p.request_note }})</span></div>
           <div class="text-[11px] text-amber-700">ผู้อนุมัติ: ผู้ดูแลระบบสูงสุด (Super Admin) — อนุมัติแล้วต้องเข้าสู่ระบบใหม่</div>
-          <button type="button" id="btn-my-dept-cancel" (click)="cancel(p)" class="text-[11px] text-gray-600 underline">ยกเลิกคำขอ</button>
+          <button type="button" id="btn-my-dept-change-cancel" (click)="cancel(p)" class="text-[11px] text-gray-600 underline">ยกเลิกคำขอ</button>
         </div>
 
-        <div *ngIf="data.eligible && !data.pending" id="my-dept-form" class="rounded-xl border border-blue-100 bg-blue-50 p-3 space-y-2">
-          <select [(ngModel)]="toDept" id="my-dept-select" class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm">
+        <div *ngIf="data.eligible && !data.pending" id="my-dept-change-form" class="rounded-xl border border-blue-100 bg-blue-50 p-3 space-y-2">
+          <select [(ngModel)]="toDept" id="my-dept-change-select" class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm">
             <option [ngValue]="''">-- เลือกกลุ่มงานที่ต้องการเปลี่ยนไป --</option>
             <option *ngFor="let d of data.available" [ngValue]="d.id">{{ d.dept_name }}</option>
           </select>
           <div class="text-xs font-bold text-gray-700">เหตุผล (เลือกได้มากกว่า 1 ข้อ)</div>
-          <div class="space-y-1" id="my-dept-reasons">
+          <div class="space-y-1" id="my-dept-change-reasons">
             <label *ngFor="let r of data.reasons" class="flex items-start gap-2 text-xs text-gray-700 cursor-pointer">
-              <input type="checkbox" class="mt-0.5 dept-reason-cb" [id]="'dept-reason-' + r.code" [checked]="reasons.includes(r.code)" (change)="toggleReason(r.code, $any($event.target).checked)">
+              <input type="checkbox" class="mt-0.5 dept-reason-cb" [id]="'dept-change-reason-' + r.code" [checked]="reasons.includes(r.code)" (change)="toggleReason(r.code, $any($event.target).checked)">
               <span>{{ r.label }}</span>
             </label>
           </div>
-          <textarea [(ngModel)]="note" id="my-dept-note" rows="2" maxlength="500" [placeholder]="needNote ? 'รายละเอียดของเหตุผล (จำเป็น)' : 'รายละเอียดเพิ่มเติม (ไม่บังคับ)'" class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"></textarea>
+          <textarea [(ngModel)]="note" id="my-dept-change-note" rows="2" maxlength="500" [placeholder]="needNote ? 'รายละเอียดของเหตุผล (จำเป็น)' : 'รายละเอียดเพิ่มเติม (ไม่บังคับ)'" class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white text-sm"></textarea>
           <div class="text-[11px] text-blue-700">ผู้อนุมัติ: ผู้ดูแลระบบสูงสุด (Super Admin) เท่านั้น — อนุมัติแล้วต้องเข้าสู่ระบบใหม่</div>
-          <button type="button" id="btn-my-dept-request" (click)="request()" [disabled]="busy || !!formError" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"><i class="fas fa-paper-plane me-1"></i>ส่งคำขอ</button>
+          <button type="button" id="btn-my-dept-change-request" (click)="request()" [disabled]="busy || !!formError" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50"><i class="fas fa-paper-plane me-1"></i>ส่งคำขอ</button>
         </div>
 
         <div *ngIf="history.length" class="space-y-1">
@@ -75,10 +82,11 @@ export function deptChangeFormError(toDept: number | '' | null, reasons: string[
         </div>
       </div>
       <ng-template #loadingTpl><div class="p-6 text-center text-gray-400 text-sm"><i class="fas fa-spinner fa-spin me-1"></i>กำลังโหลด...</div></ng-template>
-    </div>
-  </div>`,
+  </ng-template>`,
 })
 export class MyDeptChangeComponent {
+  /** true = ฝังในหน้าต่างรวม (my-dept-hub) — ไม่วาดกรอบหน้าต่างของตัวเอง */
+  @Input() embedded = false;
   private auth = inject(AuthService);
   private cdr = inject(ChangeDetectorRef);
   show = false;

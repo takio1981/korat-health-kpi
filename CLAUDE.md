@@ -1,5 +1,12 @@
 # KHUPS KPI — Coding Guidelines for Claude
 
+## 0. ⚠️ กฎการทำงานร่วมกับผู้ใช้: มีข้อสงสัย = ถามก่อนทุกครั้ง ห้ามตีความเอง (3 ธ.ค. 2569 — ผู้ใช้สั่ง)
+
+- **ผู้ใช้เป็นผู้ตัดสินใจเสมอ** — เมื่อคำสั่งกำกวม ตีความได้มากกว่า 1 แบบ ไม่ตรงกับโค้ดที่มีอยู่ หรือกระทบสิ่งที่ผู้ใช้ไม่ได้พูดถึง (สิทธิ์ผู้ใช้ ขอบเขตข้อมูล กฎการตรวจสอบ ฟีเจอร์เดิม) **ต้องถามผู้ใช้ก่อนลงมือทุกครั้ง** (ใช้ AskUserQuestion พร้อมตัวเลือกที่ชัดเจน)
+- ❌ ห้ามเลือกความหมายที่ "น่าจะใช่" แล้วทำไปเลย แม้โค้ดเดิมจะมีกลไกที่ดูเทียบเคียงได้ — เหตุการณ์จริง: 3 ธ.ค. 2569 ผู้ใช้สั่งลดเงื่อนไข "username" แต่ตีความเองไปลดเงื่อนไข "รหัสผ่าน" (ต้องย้อนกลับ); คำสั่ง "ขอเปลี่ยนกลุ่มงาน" ถูกตีความเองเป็นการเปลี่ยนกลุ่มงานหลักโดยไม่ได้ถามว่าหมายถึงเปลี่ยนหรือเพิ่ม
+- ✅ ทำได้เลยเมื่อคำสั่งชัดเจนและเกี่ยวกับสิ่งที่สั่งโดยตรงเท่านั้น — ส่วนที่ผู้ใช้ไม่ได้สั่ง ห้ามเปลี่ยน (เช่น สั่งช่อง A ห้ามแตะช่อง B) ถ้าเห็นว่าควรเปลี่ยนด้วย ให้เสนอและรอผู้ใช้ยืนยัน
+- รวมถึงรายละเอียดของฟีเจอร์ใหม่ที่ผู้ใช้ไม่ได้ระบุ (ใครขอได้/ใครอนุมัติ/ขอบเขต/ข้อความ) — ถามก่อน ไม่ตั้งค่าเริ่มต้นเอง
+
 ## 1. Project Overview
 
 - **ชื่อ:** ระบบบันทึกผลงาน KPI ด้านสุขภาพ — สสจ.นครราชสีมา (Korat Health KPI)
@@ -1404,7 +1411,7 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 
 ### กลุ่มงานเพิ่มเติมของผู้ใช้ (22 พ.ย. 2569 — ผู้ใช้เลือก: ผู้ดูแลกำหนด + ผู้ใช้ขอแล้วผู้ดูแลอนุมัติ, ผู้ใช้ทั่วไปทุกระดับ, มีผลทุกหน้า)
 - ตาราง `user_departments` (user_id, dept_id UNIQUE, status approved|pending|rejected, FK users CASCADE) — users.dept_id = กลุ่มงานหลัก (ไม่อยู่ในตาราง), สูงสุด 10
-- `ROLE_MULTI_DEPT` = user_ssj/user_hos/user_sso/user_cup/user (ไม่รวม admin_ssj) | `authenticateToken` โหลดกลุ่มงานที่อนุมัติพร้อมแคช session → `req.user.deptIds`
+- `ROLE_MULTI_DEPT` = **ทุกสิทธิ์ยกเว้น super_admin** (3 ธ.ค. 2569 ผู้ใช้สั่ง — เดิมผู้ใช้ทั่วไป 5 สิทธิ์ ไม่รวมผู้ดูแล; ผล: admin_ssj ได้ขอบเขตกลุ่มงานเพิ่มตามที่อนุมัติ, admin_cup/hos/sso เห็นทุกกลุ่มงานอยู่แล้ว กลุ่มงานเพิ่มเติมไม่เปลี่ยนสิ่งที่เห็น) | `authenticateToken` โหลดกลุ่มงานที่อนุมัติพร้อมแคช session → `req.user.deptIds`
   — **ทุกจุดที่กรองกลุ่มงานของผู้ใช้ต้องใช้ `dept_id IN (?)` + `deptIdsOf(user)` (core/access.js) ห้าม `= user.deptId`** (กลุ่มงานเพิ่มเติมจะหาย) รวมด่านบันทึก /update-kpi, /hierarchy-results/save, `indicatorsOutsideOwnDept`
   — เปลี่ยนกลุ่มงานเพิ่มเติมแล้วต้อง `_sessionCache.delete(uid)` (routes/user-departments.js ทำแล้ว)
 - `services/user-departments.js`: `grantableDepts(actor)` super_admin = ทุกกลุ่มงาน (null), admin_ssj = [กลุ่มงานตัวเอง] | `setApprovedDepts` (admin_ssj แตะเฉพาะกลุ่มงานตัวเอง ที่เหลือคงเดิม → DEPT_OUT_OF_SCOPE), `requestDept`, `decideRequest` (ไม่อนุมัติต้องมีเหตุผล)
@@ -1424,6 +1431,11 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - หน้าจอ: `shared/my-role-request.ts` (เมนูโปรไฟล์ `#btn-my-role-request-menu`), `shared/role-request-admin.ts` (`#btn-role-requests` ในหน้าจัดการผู้ใช้ + ปุ่มยื่นแทนในแถว `canFileRoleFor()`)
 - Test: `api/tests/user-role-requests.test.js`, `shared/role-request.spec.ts`
 
+### ขอเพิ่มกลุ่มงาน — เหตุผลแบบ checkbox + หน้าต่างรวม "กลุ่มงานของฉัน" 2 แท็บ (3 ธ.ค. 2569 — ผู้ใช้ตอบคำถามทีละข้อ: ทุกสิทธิ์ยกเว้น super_admin ขอเพิ่มได้, ผู้อนุมัติคงเดิม, เหตุผล checkbox ชุดของการเพิ่มโดยเฉพาะ, รวมเป็นหน้าต่างเดียว 2 แท็บ)
+- `services/user-departments.js` `DEPT_ADD_REASONS` (6 ข้อ: indicator_owner / data_entry / cover_duty / project / follow_up / other) — `POST /my-departments/request { dept_id, reasons[], note }` ต้องเลือก ≥ 1 ข้อ, รหัสต้องอยู่ในรายการ, `other` ต้องมีรายละเอียด (`normalizeAddReasons()`); เก็บใน `user_departments.request_reasons` (รหัสคั่นจุลภาค — แถวเดิม NULL) ; `GET /my-departments` ส่ง `reasons` ให้หน้าจอ, `GET /user-dept-requests` ส่ง `reason_labels`
+- **ผู้อนุมัติ "ขอเพิ่มกลุ่มงาน" = super_admin ทุกกลุ่มงาน + admin_ssj เฉพาะกลุ่มงานของตน (คงเดิม)** ต่างจาก "ขอเปลี่ยนกลุ่มงาน" ที่ super_admin เท่านั้น — อย่าสลับกัน
+- หน้าจอ: `shared/my-dept-hub.ts` (`<app-my-dept-hub>` ใน layout, เมนูโปรไฟล์ `#btn-my-departments`, แท็บ `#tab-dept-add` / `#tab-dept-change`) ฝัง `MyDepartmentsComponent` + `MyDeptChangeComponent` ด้วย `[embedded]="true"` (ไม่วาดกรอบหน้าต่างซ้อน) — id ของฟอร์มทั้งสองแท็บต้องไม่ซ้ำกัน (ขอเพิ่ม `#my-dept-select`/`#btn-my-dept-request`, ขอเปลี่ยน `#my-dept-change-*`) | Test: `shared/my-dept-hub.spec.ts`, `user-dept-admin.spec.ts`, `api/tests/user-departments.test.js`
+
 ### คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก users.dept_id) (3 ธ.ค. 2569 — ผู้ใช้สั่ง: ผู้ดูแลและผู้ใช้ขอได้ เลือกเหตุผลด้วย checkbox, super_admin เท่านั้นอนุมัติ)
 - **ต่างจาก "กลุ่มงานเพิ่มเติม"** (user_departments — เพิ่มกลุ่มงานโดยคงกลุ่มงานหลัก) ที่นี่ = **เปลี่ยนกลุ่มงานหลัก** | ต่างจากคำขอเปลี่ยนสิทธิ์ (ผู้ดูแลตามขอบเขตอนุมัติ) — คำขอนี้ **super_admin เท่านั้น** (`requireSuperAdminStrict` + ตรวจ `role === 'super_admin'` ซ้ำใน service — ไม่ขยายผ่านสิทธิ์การเข้าถึงหน้า)
 - ตาราง `user_dept_change_requests` (user_id, from_dept_id NULL ได้, to_dept_id, reasons = รหัสคั่นจุลภาค, request_note, status pending|approved|rejected|cancelled, decision_note, requested_at, decided_by/at) — รออนุมัติได้ครั้งละ 1 ต่อผู้ใช้ (409 `ALREADY_PENDING`)
@@ -1431,7 +1443,7 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
   — ขอได้ทุกสิทธิ์ยกเว้น super_admin (403), กลุ่มงานปลายทางต้องมีและเปิดใช้งาน (`BAD_DEPT`), ห้ามเลือกกลุ่มงานเดิม (`SAME_DEPT`), ผู้ใช้ที่ยังไม่มีกลุ่มงานขอได้ (from = NULL)
   — อนุมัติ (ธุรกรรม + FOR UPDATE): กลุ่มงานปัจจุบันของผู้ใช้ต้องยังเป็น from_dept_id (ไม่งั้น 409 `DEPT_CHANGED`) → `UPDATE users SET dept_id, active_session_id = NULL` (**กลุ่มงานอยู่ใน JWT → ต้องเข้าสู่ระบบใหม่**) + ลบแถว `user_departments` ของกลุ่มงานใหม่ (กลุ่มงานหลักไม่อยู่ในตารางนั้น) + แจ้งผู้ขอ; ไม่อนุมัติต้องมีเหตุผล
 - เส้นทาง (routes/user-dept-change.js, ไม่อยู่ใน PAGE_ACCESS_RULES): `GET|POST /my-dept-change`, `POST /dept-change-requests/:id/cancel` (เจ้าของคำขอ) | super_admin: `GET /dept-change-requests`, `POST /dept-change-requests/:id/approve|reject` | log `DEPT_CHANGE_*`
-- หน้าจอ: `shared/my-dept-change.ts` (เมนูโปรไฟล์ `#btn-my-dept-change-menu` ทุกสิทธิ์ยกเว้น super_admin, checkbox `input.dept-reason-cb`, `deptChangeFormError()` ฟังก์ชันล้วนคุมปุ่มส่ง), `shared/dept-change-admin.ts` (ปุ่ม `#btn-dept-change-requests` ในหน้าจัดการผู้ใช้ — แสดงเฉพาะ super_admin + ตัวเลขรอพิจารณา)
+- หน้าจอ: `shared/my-dept-change.ts` (แท็บ "ขอเปลี่ยนกลุ่มงาน" ในหน้าต่างรวม `my-dept-hub`, checkbox `input.dept-reason-cb`, `deptChangeFormError()` ฟังก์ชันล้วนคุมปุ่มส่ง), `shared/dept-change-admin.ts` (ปุ่ม `#btn-dept-change-requests` ในหน้าจัดการผู้ใช้ — แสดงเฉพาะ super_admin + ตัวเลขรอพิจารณา)
 - ไม่ได้เพิ่มใน mascot-guides/วิดีโอคู่มือ (ต้องสร้างไฟล์เสียงใหม่ด้วย Gemini TTS) — เพิ่มได้ภายหลัง
 - Test: `api/tests/user-dept-change.test.js`, `shared/dept-change.spec.ts`
 

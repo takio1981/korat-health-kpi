@@ -10,6 +10,29 @@ const db = require('../db');
 const { ROLE_MULTI_DEPT } = require('../core/access');
 
 const MAX_EXTRA = 10;
+
+/** เหตุผลที่เลือกได้ตอนขอเพิ่มกลุ่มงาน (checkbox) — 3 ธ.ค. 2569 ผู้ใช้ยืนยันรายการ 6 ข้อ | หน้าจอใช้รายการจาก GET /my-departments (ไม่ hardcode ซ้ำ) */
+const DEPT_ADD_REASONS = [
+    { code: 'indicator_owner', label: 'รับผิดชอบตัวชี้วัดของกลุ่มงานนี้ร่วมด้วย' },
+    { code: 'data_entry', label: 'ต้องบันทึกผลงานตัวชี้วัดของกลุ่มงานนี้' },
+    { code: 'cover_duty', label: 'ปฏิบัติงาน/ช่วยงานคาบเกี่ยวหลายกลุ่มงาน' },
+    { code: 'project', label: 'ได้รับมอบหมายโครงการหรืองานเฉพาะกิจ' },
+    { code: 'follow_up', label: 'ต้องติดตาม/ตรวจสอบผลงานตัวชี้วัดของกลุ่มงานนี้' },
+    { code: 'other', label: 'อื่น ๆ (ระบุรายละเอียด)' },
+];
+const ADD_REASON_CODES = DEPT_ADD_REASONS.map(r => r.code);
+const addReasonLabel = (code) => (DEPT_ADD_REASONS.find(r => r.code === code) || { label: code }).label;
+const addReasonLabels = (csv) => String(csv || '').split(',').filter(Boolean).map(addReasonLabel);
+
+/** ตรวจเหตุผลที่เลือก → { codes, note } (ผิด = 400): ต้องเลือก >= 1 ข้อ, รหัสต้องอยู่ในรายการ, "อื่น ๆ" ต้องมีรายละเอียด */
+function normalizeAddReasons(reasons, note) {
+    const list = [...new Set((Array.isArray(reasons) ? reasons : []).map(x => String(x || '').trim()).filter(Boolean))];
+    if (!list.length) throw httpError(400, 'REASON_REQUIRED', 'กรุณาเลือกเหตุผลที่ขอเพิ่มกลุ่มงานอย่างน้อย 1 ข้อ');
+    if (list.some(c => !ADD_REASON_CODES.includes(c))) throw httpError(400, 'BAD_REASON', 'เหตุผลที่เลือกไม่ถูกต้อง');
+    const n = String(note || '').trim().slice(0, 500);
+    if (list.includes('other') && !n) throw httpError(400, 'NOTE_REQUIRED', 'กรุณาระบุรายละเอียดของเหตุผล "อื่น ๆ"');
+    return { codes: list, note: n || null };
+}
 const httpError = (status, code, message) => Object.assign(new Error(message), { status, code });
 
 /** กลุ่มงานที่ผู้ดูแลคนนี้กำหนด/อนุมัติได้: null = ทุกกลุ่มงาน (super_admin) | [id] (admin_ssj) | [] = ไม่มีสิทธิ์ */
@@ -31,7 +54,7 @@ async function listForUser(userId) {
     const u = await loadUser(db, userId);
     if (!u) return null;
     const [rows] = await db.query(
-        `SELECT ud.id, ud.dept_id, d.dept_name, ud.status, ud.request_note, ud.decision_note, ud.requested_at, ud.decided_at,
+        `SELECT ud.id, ud.dept_id, d.dept_name, ud.status, ud.request_note, ud.request_reasons, ud.decision_note, ud.requested_at, ud.decided_at,
                 ud.decided_by, du.username AS decided_by_name
          FROM user_departments ud LEFT JOIN departments d ON d.id = ud.dept_id LEFT JOIN users du ON du.id = ud.decided_by
          WHERE ud.user_id = ? ORDER BY ud.status, d.dept_name`, [userId]);
@@ -40,7 +63,7 @@ async function listForUser(userId) {
     return {
         user_id: u.id, role: u.role, eligible: ROLE_MULTI_DEPT.includes(u.role),
         primary: u.dept_id != null ? { dept_id: Number(u.dept_id), dept_name: primaryName } : null,
-        extras: rows.map(r => ({ ...r, dept_id: Number(r.dept_id) })),
+        extras: rows.map(r => ({ ...r, dept_id: Number(r.dept_id), reason_labels: addReasonLabels(r.request_reasons) })),
     };
 }
 
@@ -63,7 +86,7 @@ async function setApprovedDepts(actor, userId, deptIds) {
         await conn.beginTransaction();
         const u = await loadUser(conn, userId);
         if (!u) throw httpError(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
-        if (!ROLE_MULTI_DEPT.includes(u.role)) throw httpError(400, 'ROLE_NOT_ELIGIBLE', 'กลุ่มงานเพิ่มเติมใช้ได้เฉพาะผู้ใช้ทั่วไป (ไม่ใช่ผู้ดูแล)');
+        if (!ROLE_MULTI_DEPT.includes(u.role)) throw httpError(400, 'ROLE_NOT_ELIGIBLE', 'กลุ่มงานเพิ่มเติมใช้ไม่ได้กับบัญชีผู้ดูแลระบบสูงสุด (super_admin)');
         const wantExtra = want.filter(d => Number(d) !== Number(u.dept_id));
         if (wantExtra.length > MAX_EXTRA) throw httpError(400, 'TOO_MANY', `กลุ่มงานเพิ่มเติมได้ไม่เกิน ${MAX_EXTRA} กลุ่มงาน`);
         if (wantExtra.length) {
@@ -108,8 +131,8 @@ async function deptNames(ids) {
 }
 
 /** ผู้ใช้ขอกลุ่มงานเพิ่มเติม → pending + แจ้งเตือนผู้อนุมัติ (super_admin + admin_ssj ของกลุ่มงานนั้น) */
-async function requestDept(user, deptId, note) {
-    if (!ROLE_MULTI_DEPT.includes(user.role)) throw httpError(403, 'ROLE_NOT_ELIGIBLE', 'การขอกลุ่มงานเพิ่มเติมใช้ได้เฉพาะผู้ใช้ทั่วไป');
+async function requestDept(user, deptId, note, reasons) {
+    if (!ROLE_MULTI_DEPT.includes(user.role)) throw httpError(403, 'ROLE_NOT_ELIGIBLE', 'บัญชีผู้ดูแลระบบสูงสุด (super_admin) ไม่ใช้การขอกลุ่มงานเพิ่มเติม');
     const d = Number(deptId);
     if (!Number.isInteger(d) || d <= 0) throw httpError(400, 'BAD_DEPT', 'กรุณาเลือกกลุ่มงาน');
     if (Number(user.deptId) === d) throw httpError(400, 'PRIMARY_DEPT', 'กลุ่มงานนี้เป็นกลุ่มงานหลักของท่านอยู่แล้ว');
@@ -120,17 +143,18 @@ async function requestDept(user, deptId, note) {
     if (cur && cur.status === 'pending') throw httpError(409, 'ALREADY_PENDING', 'ส่งคำขอกลุ่มงานนี้ไว้แล้ว รอผู้ดูแลอนุมัติ');
     const [[cnt]] = await db.query("SELECT COUNT(*) AS n FROM user_departments WHERE user_id = ? AND status IN ('approved', 'pending')", [user.userId]);
     if (Number(cnt.n) >= MAX_EXTRA) throw httpError(400, 'TOO_MANY', `กลุ่มงานเพิ่มเติม (รวมที่รออนุมัติ) ได้ไม่เกิน ${MAX_EXTRA} กลุ่มงาน`);
-    const n = String(note || '').trim().slice(0, 500) || null;
+    const { codes, note: n } = normalizeAddReasons(reasons, note);
+    const reasonText = codes.map(addReasonLabel).join(', ');
     await db.query(
-        `INSERT INTO user_departments (user_id, dept_id, status, request_note, requested_by, requested_at) VALUES (?, ?, 'pending', ?, ?, NOW())
-         ON DUPLICATE KEY UPDATE status = 'pending', request_note = VALUES(request_note), requested_by = VALUES(requested_by), requested_at = NOW(),
-           decided_by = NULL, decided_at = NULL, decision_note = NULL`, [user.userId, d, n, user.userId]);
+        `INSERT INTO user_departments (user_id, dept_id, status, request_note, request_reasons, requested_by, requested_at) VALUES (?, ?, 'pending', ?, ?, ?, NOW())
+         ON DUPLICATE KEY UPDATE status = 'pending', request_note = VALUES(request_note), request_reasons = VALUES(request_reasons), requested_by = VALUES(requested_by), requested_at = NOW(),
+           decided_by = NULL, decided_at = NULL, decision_note = NULL`, [user.userId, d, n, codes.join(','), user.userId]);
     const [approvers] = await db.query(
         "SELECT id FROM users WHERE is_active = 1 AND (role = 'super_admin' OR (role = 'admin_ssj' AND dept_id = ?))", [d]);
     const [[me]] = await db.query('SELECT username, firstname, lastname FROM users WHERE id = ?', [user.userId]);
     const who = me ? `${me.firstname || ''} ${me.lastname || ''} (${me.username})`.trim() : `ผู้ใช้ #${user.userId}`;
     for (const a of approvers) {
-        await notifyUser(db, a.id, 'คำขอเพิ่มกลุ่มงาน', `${who} ขอบันทึกผลงานตัวชี้วัดของกลุ่มงาน "${dept.dept_name}"${n ? ` — เหตุผล: ${n}` : ''} (อนุมัติที่หน้าจัดการผู้ใช้งาน)`, user.userId);
+        await notifyUser(db, a.id, 'คำขอเพิ่มกลุ่มงาน', `${who} ขอเพิ่มกลุ่มงาน "${dept.dept_name}" — เหตุผล: ${reasonText}${n ? ` (${n})` : ''} (อนุมัติที่หน้าจัดการผู้ใช้งาน)`, user.userId);
     }
     return { dept_id: d, dept_name: dept.dept_name, status: 'pending' };
 }
@@ -148,12 +172,12 @@ async function pendingRequests(actor) {
     if (Array.isArray(grant) && !grant.length) return [];
     const [rows] = await db.query(
         `SELECT ud.id, ud.user_id, u.username, u.firstname, u.lastname, u.role, u.hospcode, u.dept_id AS primary_dept_id, pd.dept_name AS primary_dept_name,
-                ud.dept_id, d.dept_name, ud.request_note, ud.requested_at
+                ud.dept_id, d.dept_name, ud.request_note, ud.request_reasons, ud.requested_at
          FROM user_departments ud JOIN users u ON u.id = ud.user_id
          LEFT JOIN departments d ON d.id = ud.dept_id LEFT JOIN departments pd ON pd.id = u.dept_id
          WHERE ud.status = 'pending'${grant === null ? '' : ' AND ud.dept_id IN (?)'}
          ORDER BY ud.requested_at`, grant === null ? [] : [grant]);
-    return rows;
+    return rows.map(r => ({ ...r, reason_labels: addReasonLabels(r.request_reasons) }));
 }
 
 /** ผู้ใช้ที่ได้รับกลุ่มงานเพิ่มเติม (อนุมัติแล้ว) ในกลุ่มงานที่ผู้ดูแลคนนี้กำหนดได้ — ใช้เอาออก (admin_ssj มองไม่เห็นผู้ใช้กลุ่มงานอื่นในรายชื่อผู้ใช้) */
@@ -192,4 +216,4 @@ async function decideRequest(actor, requestId, approve, note) {
     return { user_id: Number(r.user_id), dept_id: Number(r.dept_id), status };
 }
 
-module.exports = { MAX_EXTRA, grantableDepts, canGrant, listForUser, setApprovedDepts, requestDept, cancelRequest, pendingRequests, grantedMembers, decideRequest };
+module.exports = { MAX_EXTRA, DEPT_ADD_REASONS, ADD_REASON_CODES, normalizeAddReasons, grantableDepts, canGrant, listForUser, setApprovedDepts, requestDept, cancelRequest, pendingRequests, grantedMembers, decideRequest };

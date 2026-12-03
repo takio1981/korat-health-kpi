@@ -8,6 +8,7 @@ require('./setup');
 const request = require('supertest');
 const { ensureTestUser, makeToken, cleanupTestUsers } = require('./helpers');
 const { deptIdsOf, ROLE_MULTI_DEPT } = require('../core/access');
+const ud = require('../services/user-departments');
 
 const YEAR = '2504';
 const api = (p) => '/khupskpi/api' + p;
@@ -20,7 +21,9 @@ describe('core/access.js', () => {
         expect(deptIdsOf({ deptId: 3, deptIds: [3, 7] })).toEqual([3, 7]);
         expect(deptIdsOf({ deptId: null })).toEqual([]);
         expect(deptIdsOf(null)).toEqual([]);
-        expect(ROLE_MULTI_DEPT).not.toContain('admin_ssj');
+        // 3 ธ.ค. 2569: ผู้ใช้สั่งให้ผู้ดูแลทุกระดับขอกลุ่มงานเพิ่มได้ — ทุกสิทธิ์ยกเว้น super_admin
+        expect(ROLE_MULTI_DEPT).toEqual(expect.arrayContaining(['admin_ssj', 'admin_cup', 'admin_hos', 'admin_sso']));
+        expect(ROLE_MULTI_DEPT).not.toContain('super_admin');
         expect(ROLE_MULTI_DEPT).toEqual(expect.arrayContaining(['user_hos', 'user_sso', 'user_cup', 'user_ssj']));
     });
 });
@@ -86,20 +89,32 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         expect(await actualB()).toBe('90');
     });
 
-    test('ขอกลุ่มงาน: ขอกลุ่มงานหลัก = 400, ขอซ้ำ = 409, ผู้ดูแลขอไม่ได้ + แจ้งผู้อนุมัติ', async () => {
-        const p = await as(request(app).post(api('/my-departments/request')), tok.user).send({ dept_id: deptA });
+    test('ขอกลุ่มงาน: ต้องเลือกเหตุผล (checkbox), ขอกลุ่มงานหลัก = 400, ขอซ้ำ = 409, super_admin ขอไม่ได้, ผู้ดูแลขอได้ + แจ้งผู้อนุมัติ', async () => {
+        const post = (t, body) => as(request(app).post(api('/my-departments/request')), t).send(body);
+        const p = await post(tok.user, { dept_id: deptA, reasons: ['data_entry'] });
         expect(p.status).toBe(400);
-        const ok = await as(request(app).post(api('/my-departments/request')), tok.user).send({ dept_id: deptB, note: 'ดูแลตัวชี้วัด B' });
+        // เหตุผล: ไม่เลือก / รหัสไม่รู้จัก / "อื่น ๆ" ไม่มีรายละเอียด = 400 (เดิมส่งเฉพาะ note ได้)
+        expect((await post(tok.user, { dept_id: deptB, note: 'ดูแลตัวชี้วัด B' })).body.code).toBe('REASON_REQUIRED');
+        expect((await post(tok.user, { dept_id: deptB, reasons: [] })).body.code).toBe('REASON_REQUIRED');
+        expect((await post(tok.user, { dept_id: deptB, reasons: ['hack'] })).body.code).toBe('BAD_REASON');
+        expect((await post(tok.user, { dept_id: deptB, reasons: ['other'] })).body.code).toBe('NOTE_REQUIRED');
+        const [[none]] = await db.query("SELECT COUNT(*) AS c FROM user_departments WHERE user_id = ?", [user.id]);
+        expect(Number(none.c)).toBe(0);   // คำขอที่ไม่ผ่านการตรวจไม่สร้างแถว
+        const ok = await post(tok.user, { dept_id: deptB, reasons: ['indicator_owner', 'follow_up'], note: 'ดูแลตัวชี้วัด B' });
         expect(ok.status).toBe(200);
         expect(ok.body.data.status).toBe('pending');
-        const dup = await as(request(app).post(api('/my-departments/request')), tok.user).send({ dept_id: deptB });
+        const dup = await post(tok.user, { dept_id: deptB, reasons: ['data_entry'] });
         expect(dup.status).toBe(409);
-        const adm = await as(request(app).post(api('/my-departments/request')), tok.ahos).send({ dept_id: deptB });
-        expect(adm.status).toBe(403);
+        // 3 ธ.ค. 2569: ผู้ดูแลทุกระดับขอได้ (เดิม 403) — super_admin ยังขอไม่ได้
+        const adm = await post(tok.ahos, { dept_id: deptC, reasons: ['cover_duty'] });
+        expect(adm.status).toBe(200);
+        expect((await post(tok.sa, { dept_id: deptB, reasons: ['data_entry'] })).status).toBe(403);
         const [[n]] = await db.query("SELECT COUNT(*) AS c FROM notifications WHERE user_id = (SELECT id FROM users WHERE username = 'test_ud_ssjB') AND title = 'คำขอเพิ่มกลุ่มงาน'");
         expect(Number(n.c)).toBe(1);
         const mine = await as(request(app).get(api('/my-departments')), tok.user);
-        expect(mine.body.data.extras).toEqual([expect.objectContaining({ dept_id: deptB, status: 'pending' })]);
+        expect(mine.body.data.extras).toEqual([expect.objectContaining({ dept_id: deptB, status: 'pending', request_reasons: 'indicator_owner,follow_up' })]);
+        expect(mine.body.data.extras[0].reason_labels.length).toBe(2);
+        expect(mine.body.data.reasons.map(r => r.code)).toEqual(ud.ADD_REASON_CODES);
         expect(mine.body.data.available.map(d => d.id)).not.toContain(deptB);
         expect(await visibleInds()).toEqual([indA]); // รออนุมัติยังไม่มีผล
     });
@@ -110,6 +125,7 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         const listB = await as(request(app).get(api('/user-dept-requests')), tok.ssjB);
         const req = listB.body.data.requests.find(r => r.dept_id === deptB && r.username === 'test_ud_user');
         expect(req).toBeTruthy();
+        expect(req.reason_labels.length).toBe(2);   // ผู้อนุมัติเห็นเหตุผลที่เลือก
         const forbidden = await as(request(app).post(api(`/user-dept-requests/${req.id}/approve`)), tok.ssjA);
         expect(forbidden.status).toBe(403);
         const noNote = await as(request(app).post(api(`/user-dept-requests/${req.id}/reject`)), tok.ssjB).send({});
@@ -148,11 +164,13 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         expect(r.status).not.toBe(200);
     });
 
-    test('ผู้ดูแลไม่ใช้กลุ่มงานเพิ่มเติม / ผู้ใช้ทั่วไปกำหนดให้คนอื่นไม่ได้', async () => {
-        const [[a]] = await db.query("SELECT id FROM users WHERE username = 'test_ud_ahos'");
-        const r = await as(request(app).put(api(`/users/${a.id}/departments`)), tok.sa).send({ dept_ids: [deptB] });
+    test('super_admin ไม่ใช้กลุ่มงานเพิ่มเติม / ผู้ดูแลระดับอื่นกำหนดได้ / ผู้ใช้ทั่วไปกำหนดให้คนอื่นไม่ได้', async () => {
+        const [[sa]] = await db.query("SELECT id FROM users WHERE username = 'test_ud_sa'");
+        const r = await as(request(app).put(api(`/users/${sa.id}/departments`)), tok.sa).send({ dept_ids: [deptB] });
         expect(r.status).toBe(400);
         expect(r.body.code).toBe('ROLE_NOT_ELIGIBLE');
+        const [[a]] = await db.query("SELECT id FROM users WHERE username = 'test_ud_ahos'");
+        expect((await as(request(app).put(api(`/users/${a.id}/departments`)), tok.sa).send({ dept_ids: [deptB] })).status).toBe(200);
         const u = await as(request(app).put(api(`/users/${user.id}/departments`)), tok.user).send({ dept_ids: [deptB] });
         expect(u.status).toBe(403);
         const g = await as(request(app).get(api('/user-dept-requests')), tok.user);

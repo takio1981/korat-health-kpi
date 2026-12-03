@@ -39,10 +39,10 @@ describe('MyDeptChangeComponent', () => {
     http.expectOne(r => r.url.includes('/my-dept-change')).flush({ success: true, data: BASE });
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    expect(el.querySelector('#my-dept-current')?.textContent).toContain('กลุ่มงาน ก');
+    expect(el.querySelector('#my-dept-change-current')?.textContent).toContain('กลุ่มงาน ก');
     expect(el.querySelectorAll('input.dept-reason-cb').length).toBe(3);
-    expect(el.querySelectorAll('#my-dept-select option').length).toBe(3);   // placeholder + 2 กลุ่มงาน (ไม่มีกลุ่มงานเดิม)
-    const btn = () => el.querySelector('#btn-my-dept-request') as HTMLButtonElement;
+    expect(el.querySelectorAll('#my-dept-change-select option').length).toBe(3);   // placeholder + 2 กลุ่มงาน (ไม่มีกลุ่มงานเดิม)
+    const btn = () => el.querySelector('#btn-my-dept-change-request') as HTMLButtonElement;
     expect(btn().disabled).toBe(true);
 
     c.toDept = 2;
@@ -65,8 +65,8 @@ describe('MyDeptChangeComponent', () => {
     http.expectOne(r => r.url.includes('/my-dept-change')).flush({ success: true, data: {
       ...BASE, pending: { id: 9, from_dept_name: 'กลุ่มงาน ก', to_dept_name: 'กลุ่มงาน ข', reason_labels: ['ย้ายสังกัด / โอนย้ายไปกลุ่มงานใหม่'], request_note: null, status: 'pending' } } });
     f.detectChanges();
-    expect(el.querySelector('#my-dept-form')).toBeNull();
-    expect(el.querySelector('#my-dept-pending')?.textContent).toContain('กลุ่มงาน ข');
+    expect(el.querySelector('#my-dept-change-form')).toBeNull();
+    expect(el.querySelector('#my-dept-change-pending')?.textContent).toContain('กลุ่มงาน ข');
     c.cancel(c.data.pending);
     expect(http.expectOne(r => r.url.includes('/dept-change-requests/9/cancel')).request.method).toBe('POST');
   });
@@ -93,7 +93,7 @@ describe('MyDeptChangeComponent', () => {
     f.componentInstance.open();
     http.expectOne(r => r.url.includes('/my-dept-change')).flush({ success: true, data: { ...BASE, role: 'super_admin', eligible: false, available: [] } });
     f.detectChanges();
-    expect((f.nativeElement as HTMLElement).querySelector('#my-dept-form')).toBeNull();
+    expect((f.nativeElement as HTMLElement).querySelector('#my-dept-change-form')).toBeNull();
   });
 });
 

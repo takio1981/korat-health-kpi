@@ -27,12 +27,12 @@ apiRouter.get('/my-departments', authenticateToken, async (req, res) => {
             const [all] = await db.query('SELECT id, dept_name FROM departments ORDER BY dept_name');
             available = all.filter(d => !taken.has(Number(d.id))).map(d => ({ id: Number(d.id), dept_name: d.dept_name }));
         }
-        res.json({ success: true, data: { ...data, available, max_extra: ud.MAX_EXTRA } });
+        res.json({ success: true, data: { ...data, available, max_extra: ud.MAX_EXTRA, reasons: ud.DEPT_ADD_REASONS } });
     } catch (e) { sendErr(res, e); }
 });
 apiRouter.post('/my-departments/request', authenticateToken, async (req, res) => {
     try {
-        const out = await ud.requestDept(req.user, (req.body || {}).dept_id, (req.body || {}).note);
+        const out = await ud.requestDept(req.user, (req.body || {}).dept_id, (req.body || {}).note, (req.body || {}).reasons);
         log(req, 'USER_DEPT_REQUEST', { dept_id: out.dept_id });
         res.json({ success: true, data: out, message: `ส่งคำขอกลุ่มงาน "${out.dept_name}" แล้ว รอผู้ดูแลอนุมัติ` });
     } catch (e) { sendErr(res, e); }

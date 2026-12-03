@@ -289,8 +289,9 @@ const ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT = ['admin_ssj', 'user_ssj'];
 // เห็นเฉพาะ dept ตัวเอง (ตรงข้ามกับ admin_cup/admin_hos/admin_sso ที่เห็น "ทุก dept" แม้จะมี dept_id ติดตัวอยู่ก็ตาม)
 // ใช้แยกจาก ROLE_SCOPE_HOSPCODE เพราะ admin_hos/admin_sso อยู่ใน HOSPCODE (ล็อค hospcode) แต่ไม่ล็อค dept
 const ROLE_SCOPE_OWN_DEPT = ['admin_ssj', 'user_ssj', 'user_hos', 'user_sso', 'user_cup', 'user'];
-// ผู้ใช้ทั่วไปที่มีกลุ่มงานเพิ่มเติมได้ (ดูแลตัวชี้วัดข้ามกลุ่มงาน — 22 พ.ย. 2569, ผู้ใช้เลือก: ผู้ใช้ทั่วไปทุกระดับ ไม่รวม admin_ssj)
-const ROLE_MULTI_DEPT = ['user_ssj', 'user_hos', 'user_sso', 'user_cup', 'user'];
+// สิทธิ์ที่มีกลุ่มงานเพิ่มเติมได้ (ดูแลตัวชี้วัดข้ามกลุ่มงาน) — 22 พ.ย. 2569 ผู้ใช้ทั่วไปทุกระดับ | 3 ธ.ค. 2569 ผู้ใช้สั่งให้ผู้ดูแลทุกระดับขอได้ด้วย (ทุกสิทธิ์ยกเว้น super_admin)
+// ผล: admin_ssj ได้ขอบเขตกลุ่มงานเพิ่มตามที่อนุมัติ (ROLE_SCOPE_OWN_DEPT ใช้ deptIdsOf) | admin_cup/admin_hos/admin_sso เห็นทุกกลุ่มงานอยู่แล้ว — กลุ่มงานเพิ่มเติมไม่เปลี่ยนสิ่งที่เห็น
+const ROLE_MULTI_DEPT = ['user_ssj', 'user_hos', 'user_sso', 'user_cup', 'user', 'admin_ssj', 'admin_cup', 'admin_hos', 'admin_sso'];
 /**
  * กลุ่มงานที่ผู้ใช้เห็น/บันทึกได้ = กลุ่มงานหลัก + กลุ่มงานเพิ่มเติมที่อนุมัติแล้ว (authenticateToken ใส่ user.deptIds) — [] = ไม่มีกลุ่มงาน
  * ⚠️ ทุกจุดที่กรองตาม ROLE_SCOPE_OWN_DEPT ต้องใช้ `dept_id IN (?)` + deptIdsOf(user) ไม่ใช่ `= user.deptId` (กลุ่มงานเพิ่มเติมจะหาย)
