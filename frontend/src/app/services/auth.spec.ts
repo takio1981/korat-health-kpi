@@ -12,6 +12,10 @@ describe('AuthService', () => {
     service = TestBed.inject(AuthService);
   });
 
+  // Angular unit-test builder ตั้ง Vitest isolate: false → localStorage ถูกแชร์ข้ามไฟล์ทดสอบใน worker เดียวกัน
+  // เดิมไม่ล้างหลังจบ: kpi_page_access { settings: false } รั่วไปทำให้ settings.spec ล้ม (window.matchMedia — Swal "Access Denied") เมื่อไฟล์นี้ถูกรันก่อน (3 ธ.ค. 2569)
+  afterEach(() => localStorage.clear());
+
   it('should be created', () => {
     expect(service).toBeTruthy();
   });

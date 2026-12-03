@@ -1596,6 +1596,11 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - ปุ่ม ProviderID: bg-white + border + img object-contain (h-full w-auto p-2)
 - Badge "รอเปิดใช้": ห่อปุ่มด้วย `<div class="relative">` แล้ววาง badge เป็น sibling (ไม่ถูก `overflow-hidden` clip)
 - Register: `registerMode: 'choose' | 'manual'` — modal เลือก 3 วิธีก่อนเข้าฟอร์ม
+- **เงื่อนไขชื่อผู้ใช้/รหัสผ่านตอนลงทะเบียน (3 ธ.ค. 2569 — ผู้ใช้สั่งลดการตรวจสอบ):** `POST /register` (routes/auth.js) และ `register.ts` `validateUsername()`/`validatePassword()` (**ต้องตรงกัน**) —
+  บังคับเฉพาะ**ขั้นต่ำ 6 ตัวอักษร** + จำกัดชนิดอักขระ (a-z A-Z 0-9 และอักขระพิเศษ — ไม่รองรับภาษาไทย/ช่องว่าง) **ไม่บังคับ**ให้มีพิมพ์เล็ก/พิมพ์ใหญ่/ตัวเลข/อักขระพิเศษ (เดิมรหัสผ่านบังคับครบทุกชนิด, ชื่อผู้ใช้ไม่เคยบังคับ)
+  — รหัสผ่านต้องเป็นข้อความ (`typeof password !== 'string'` = 400 — เดิมค่าที่ไม่ใช่ข้อความถูกปฏิเสธโดยบังเอิญจากกฎพิมพ์เล็ก ถ้าเอากฎออกเฉยๆ จะหลุดไปถึง bcrypt = 500) | `getPasswordStrength()` + แถบสีเป็นคำแนะนำ ไม่ขวางการสมัคร (ป้าย "สั้นเกินไป" = ยังไม่ครบ 6 ตัว, "อ่อน (ใช้ได้)" = ครบ 6 ตัวแต่ไม่ผสมชนิด — ป้ายต้องไม่ดูเหมือนถูกปฏิเสธเมื่อสมัครได้)
+  — ⚠️ **ยังบังคับครบทุกชนิดตามเดิม:** กล่องเปลี่ยนรหัสผ่านหลังรีเซ็ต (`login.ts` Swal) และหน้าจัดการผู้ใช้ (`user-management.ts` `validatePassword`) — ฝั่ง API `/users/change-password` ตรวจแค่ ≥ 6 ตัว | ผู้ใช้สั่งเฉพาะ "ระบบลงทะเบียน" ถ้าสั่งเพิ่มต้องแก้ทั้งหน้าจอและข้อความช่วยเหลือ
+  | Test: `api/tests/register-password.test.js` (ทุกคำขอตั้งเบอร์โทรไม่ครบโดยตั้งใจ → หยุดที่ด่านเบอร์โทร ไม่สร้างผู้ใช้/ไม่ส่งแจ้งเตือนออกนอกเครื่อง), `register/register.spec.ts`
 
 ## 7. Naming Conventions
 
@@ -1701,6 +1706,10 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - **Frontend (Vitest ผ่าน `ng test`)** — `cd frontend && npx ng test --watch=false` — spec ใช้ `testProviders` จาก
   `src/app/testing/test-providers.ts` (HttpClientTesting + Router + Toastr) เสมอ — มี regression test ของบั๊กจริง
   (ปีงบเด้งกลับ, ปีงบ ต.ค., กำลังดำเนินการ (เดิม "รอดำเนินการ"), เลือกคอลัมน์) ใน `dashboard.spec.ts` / `fiscal-year.util.spec.ts`
+  - ⚠️ **รัน `ng test` จาก PowerShell (cwd `D:\…` ตัวใหญ่) เท่านั้น — ไม่ใช่ Git Bash** (cwd เป็น `d:\…` ตัวเล็ก): Windows นับ path ต่างตัวพิมพ์เป็นคนละโมดูล → Vitest โหลดซ้ำ 2 ชุด
+    ทุกไฟล์ล้ม "Vitest failed to find the runner" ที่ `angular:test-bed-init` ก่อนรันเทสต์ใดเลย (พบ 3 ธ.ค. 2569; `--include` ไฟล์เดียวก็เป็น) — ใช้ PowerShell tool: `Set-Location D:\…\frontend; npx.cmd ng test --watch=false`
+  - ⚠️ Angular unit-test builder ตั้ง Vitest **`isolate: false`** — `localStorage`/ตัวแปรโกลบอลรั่วข้ามไฟล์ทดสอบใน worker เดียวกัน (ลำดับไฟล์เปลี่ยนเมื่อเพิ่ม/ลบ spec) → spec ที่เขียน `localStorage` ต้องล้างใน `afterEach`
+    (เคยเป็น: `auth.spec.ts` ทิ้ง `kpi_page_access { settings: false }` → `settings.spec.ts` ล้มด้วย `window.matchMedia is not a function` จาก Swal "Access Denied" — แก้ 3 ธ.ค. 2569) | แอปเป็น zoneless: แก้ค่าในคอมโพเนนต์ตรงๆ แล้วเรนเดอร์ใหม่ต้อง `(component as any).cdr.markForCheck(); fixture.detectChanges();` ไม่งั้น NG0100
 - Integration test ที่ใช้ transaction (ลบ/refresh summary ฯลฯ) ต้อง `await migrationsReady` (export จาก server.js) ใน `beforeAll`
   ก่อนเริ่ม — migration ตอน startup (ALTER TABLE) ยังรันอยู่ระหว่าง test แรกๆ ทำให้เกิด MDL deadlock แบบสุ่ม ("Deadlock found when
   trying to get lock" แต่ไม่ปรากฏใน SHOW ENGINE INNODB STATUS)

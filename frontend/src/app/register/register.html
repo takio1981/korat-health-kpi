@@ -169,7 +169,7 @@
                    class="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-colors bg-gray-50 focus:bg-white text-sm"
                    placeholder="กรอกชื่อผู้ใช้งาน (ขั้นต่ำ 6 ตัวอักษร)">
           </div>
-          <p class="text-xs text-gray-400 mt-1">ขั้นต่ำ 6 ตัวอักษร (a-z, A-Z, 0-9, อักขระพิเศษ)</p>
+          <p class="text-xs text-gray-400 mt-1">ขั้นต่ำ 6 ตัวอักษร ใช้ a-z, A-Z, 0-9 หรืออักขระพิเศษได้ (ไม่บังคับต้องมีครบทุกชนิด)</p>
           <p *ngIf="formData.username && validateUsername(formData.username)" class="text-xs text-red-500 mt-1">
             <i class="fas fa-exclamation-circle mr-1"></i>{{ validateUsername(formData.username) }}
           </p>
@@ -202,15 +202,12 @@
                 {{ getPasswordStrength(formData.password).text }}
               </span>
             </div>
-            <div class="grid grid-cols-2 gap-x-2 text-xs">
-              <span [class]="formData.password.length >= 6 ? 'text-green-600' : 'text-gray-400'"><i class="fas" [class]="formData.password.length >= 6 ? 'fa-check-circle' : 'fa-circle'"></i> 6 ตัวอักษรขึ้นไป</span>
-              <span [class]="formData.password.match('[a-z]') ? 'text-green-600' : 'text-gray-400'"><i class="fas" [class]="formData.password.match('[a-z]') ? 'fa-check-circle' : 'fa-circle'"></i> พิมพ์เล็ก (a-z)</span>
-              <span [class]="formData.password.match('[A-Z]') ? 'text-green-600' : 'text-gray-400'"><i class="fas" [class]="formData.password.match('[A-Z]') ? 'fa-check-circle' : 'fa-circle'"></i> พิมพ์ใหญ่ (A-Z)</span>
-              <span [class]="formData.password.match('[0-9]') ? 'text-green-600' : 'text-gray-400'"><i class="fas" [class]="formData.password.match('[0-9]') ? 'fa-check-circle' : 'fa-circle'"></i> ตัวเลข (0-9)</span>
-              <span [class]="formData.password.match('[^a-zA-Z0-9]') ? 'text-green-600' : 'text-gray-400'" class="col-span-2"><i class="fas" [class]="formData.password.match('[^a-zA-Z0-9]') ? 'fa-check-circle' : 'fa-circle'"></i> อักขระพิเศษ (!@#$...)</span>
+            <div class="text-xs">
+              <span id="pw-req-length" [class]="formData.password.length >= 6 ? 'text-green-600' : 'text-gray-400'"><i class="fas" [class]="formData.password.length >= 6 ? 'fa-check-circle' : 'fa-circle'"></i> 6 ตัวอักษรขึ้นไป</span>
             </div>
+            <p id="pw-recommend" class="text-xs text-gray-400 mt-1">แนะนำ (ไม่บังคับ): ผสมพิมพ์เล็ก พิมพ์ใหญ่ ตัวเลข และอักขระพิเศษ จะทำให้รหัสผ่านแข็งแรงขึ้น</p>
           </div>
-          <p *ngIf="!formData.password" class="text-xs text-gray-400 mt-1">ขั้นต่ำ 6 ตัวอักษร ต้องมี a-z, A-Z, 0-9, อักขระพิเศษ ครบทุกประเภท</p>
+          <p *ngIf="!formData.password" id="pw-hint" class="text-xs text-gray-400 mt-1">ขั้นต่ำ 6 ตัวอักษร (ไม่บังคับต้องมีพิมพ์เล็ก พิมพ์ใหญ่ ตัวเลข หรืออักขระพิเศษ)</p>
         </div>
 
         <!-- Confirm Password -->
