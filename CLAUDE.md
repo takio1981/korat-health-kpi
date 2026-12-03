@@ -1424,6 +1424,17 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - หน้าจอ: `shared/my-role-request.ts` (เมนูโปรไฟล์ `#btn-my-role-request-menu`), `shared/role-request-admin.ts` (`#btn-role-requests` ในหน้าจัดการผู้ใช้ + ปุ่มยื่นแทนในแถว `canFileRoleFor()`)
 - Test: `api/tests/user-role-requests.test.js`, `shared/role-request.spec.ts`
 
+### คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก users.dept_id) (3 ธ.ค. 2569 — ผู้ใช้สั่ง: ผู้ดูแลและผู้ใช้ขอได้ เลือกเหตุผลด้วย checkbox, super_admin เท่านั้นอนุมัติ)
+- **ต่างจาก "กลุ่มงานเพิ่มเติม"** (user_departments — เพิ่มกลุ่มงานโดยคงกลุ่มงานหลัก) ที่นี่ = **เปลี่ยนกลุ่มงานหลัก** | ต่างจากคำขอเปลี่ยนสิทธิ์ (ผู้ดูแลตามขอบเขตอนุมัติ) — คำขอนี้ **super_admin เท่านั้น** (`requireSuperAdminStrict` + ตรวจ `role === 'super_admin'` ซ้ำใน service — ไม่ขยายผ่านสิทธิ์การเข้าถึงหน้า)
+- ตาราง `user_dept_change_requests` (user_id, from_dept_id NULL ได้, to_dept_id, reasons = รหัสคั่นจุลภาค, request_note, status pending|approved|rejected|cancelled, decision_note, requested_at, decided_by/at) — รออนุมัติได้ครั้งละ 1 ต่อผู้ใช้ (409 `ALREADY_PENDING`)
+- `services/user-dept-change.js`: **`DEPT_CHANGE_REASONS` = รายการเหตุผล (checkbox)** — transfer / reassigned / indicator_owner / restructure / wrong_dept / other — `GET /my-dept-change` ส่งรายการนี้ให้หน้าจอ (ไม่ hardcode ซ้ำ); `normalizeReasons()` ต้องเลือก ≥ 1 ข้อ, รหัสต้องอยู่ในรายการ, `other` ต้องมีรายละเอียด (`note`)
+  — ขอได้ทุกสิทธิ์ยกเว้น super_admin (403), กลุ่มงานปลายทางต้องมีและเปิดใช้งาน (`BAD_DEPT`), ห้ามเลือกกลุ่มงานเดิม (`SAME_DEPT`), ผู้ใช้ที่ยังไม่มีกลุ่มงานขอได้ (from = NULL)
+  — อนุมัติ (ธุรกรรม + FOR UPDATE): กลุ่มงานปัจจุบันของผู้ใช้ต้องยังเป็น from_dept_id (ไม่งั้น 409 `DEPT_CHANGED`) → `UPDATE users SET dept_id, active_session_id = NULL` (**กลุ่มงานอยู่ใน JWT → ต้องเข้าสู่ระบบใหม่**) + ลบแถว `user_departments` ของกลุ่มงานใหม่ (กลุ่มงานหลักไม่อยู่ในตารางนั้น) + แจ้งผู้ขอ; ไม่อนุมัติต้องมีเหตุผล
+- เส้นทาง (routes/user-dept-change.js, ไม่อยู่ใน PAGE_ACCESS_RULES): `GET|POST /my-dept-change`, `POST /dept-change-requests/:id/cancel` (เจ้าของคำขอ) | super_admin: `GET /dept-change-requests`, `POST /dept-change-requests/:id/approve|reject` | log `DEPT_CHANGE_*`
+- หน้าจอ: `shared/my-dept-change.ts` (เมนูโปรไฟล์ `#btn-my-dept-change-menu` ทุกสิทธิ์ยกเว้น super_admin, checkbox `input.dept-reason-cb`, `deptChangeFormError()` ฟังก์ชันล้วนคุมปุ่มส่ง), `shared/dept-change-admin.ts` (ปุ่ม `#btn-dept-change-requests` ในหน้าจัดการผู้ใช้ — แสดงเฉพาะ super_admin + ตัวเลขรอพิจารณา)
+- ไม่ได้เพิ่มใน mascot-guides/วิดีโอคู่มือ (ต้องสร้างไฟล์เสียงใหม่ด้วย Gemini TTS) — เพิ่มได้ภายหลัง
+- Test: `api/tests/user-dept-change.test.js`, `shared/dept-change.spec.ts`
+
 ### Role-based Scoping ของรายการตัวกรอง (dept/hospcode/อำเภอ ตัวเอง) — Backend เป็นหลัก
 - Endpoint ที่คืนรายการให้ dropdown ใช้ร่วมกันทั้งระบบ (`GET /departments`, `/hospitals`, `/hostype`, `/districts`,
   `/indicators`) **ต้องกรองตาม role scope เสมอ** — ห้ามคืนรายการทั้งหมดแบบไม่กรองอีก (เคยเป็นบั๊กมาก่อน: 4

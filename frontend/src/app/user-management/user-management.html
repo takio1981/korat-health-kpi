@@ -43,6 +43,10 @@
           <i class="fas fa-user-shield mr-1"></i> คำขอเปลี่ยนสิทธิ์
           <span *ngIf="rolePending > 0" id="role-requests-badge" class="absolute -top-2 -right-2 px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold">{{ rolePending }}</span>
         </button>
+        <button *ngIf="isSuperAdmin" id="btn-dept-change-requests" (click)="deptChangeAdmin?.openList()" class="relative px-3 py-2 bg-white border border-sky-200 text-sky-700 hover:bg-sky-50 rounded-lg text-xs font-bold shadow-sm" title="คำขอเปลี่ยนกลุ่มงานที่รอผู้ดูแลระบบสูงสุดอนุมัติ">
+          <i class="fas fa-right-left mr-1"></i> คำขอเปลี่ยนกลุ่มงาน
+          <span *ngIf="deptChangePending > 0" id="dept-change-badge" class="absolute -top-2 -right-2 px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold">{{ deptChangePending }}</span>
+        </button>
         <button *ngIf="canAddData" (click)="openModal()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow-md transition-colors text-sm font-bold">
           <i class="fas fa-user-plus mr-2"></i> เพิ่มผู้ใช้งาน
         </button>
@@ -1331,3 +1335,4 @@
 <!-- กลุ่มงานเพิ่มเติมของผู้ใช้ (22 พ.ย. 2569) -->
 <app-user-dept-admin #deptAdmin (changed)="loadUsers()" (pendingChange)="onDeptPending($event)"></app-user-dept-admin>
 <app-role-request-admin #roleReqAdmin (changed)="loadUsers()" (pendingChange)="onRolePending($event)"></app-role-request-admin>
+<app-dept-change-admin #deptChangeAdmin (changed)="loadUsers()" (pendingChange)="onDeptChangePending($event)"></app-dept-change-admin>

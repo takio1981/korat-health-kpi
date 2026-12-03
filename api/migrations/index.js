@@ -1108,6 +1108,22 @@ const migrationsReady = (async () => {
                 INDEX idx_role_req_user (user_id, status),
                 INDEX idx_role_req_status (status, requested_at)
             ) COMMENT 'คำขอเปลี่ยนสิทธิ์การใช้งาน (Role) — ผู้ดูแลตามขอบเขตอนุมัติ'`);
+            // คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก users.dept_id) (3 ธ.ค. 2569) — เหตุผลเก็บเป็นรหัสคั่นจุลภาค (services/user-dept-change.js) super_admin เท่านั้นที่อนุมัติ
+            await db.query(`CREATE TABLE IF NOT EXISTS user_dept_change_requests (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                from_dept_id INT NULL,
+                to_dept_id INT NOT NULL,
+                reasons VARCHAR(255) NOT NULL,
+                request_note VARCHAR(500) NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                decision_note VARCHAR(500) NULL,
+                requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                decided_by INT NULL,
+                decided_at DATETIME NULL,
+                INDEX idx_dept_change_user (user_id, status),
+                INDEX idx_dept_change_status (status, requested_at)
+            ) COMMENT 'คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก) — super_admin อนุมัติ'`);
             // สำเนาสถานะรายงาน KHD (ความพร้อมของตัวชี้วัด — อ่าน KHD วันละครั้ง/กดปุ่ม ไม่อ่านทุกคำขอ)
             await db.query(`CREATE TABLE IF NOT EXISTS khd_reports_snapshot (
                 report_id INT PRIMARY KEY,

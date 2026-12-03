@@ -359,6 +359,7 @@
       <app-mascot-assistant></app-mascot-assistant>
       <app-my-departments #myDepts></app-my-departments>
       <app-my-role-request #myRoleReq></app-my-role-request>
+      <app-my-dept-change #myDeptChange></app-my-dept-change>
 
     </div>
   </div>
@@ -617,6 +618,9 @@
       </button>
       <button *ngIf="canRequestRole" id="btn-my-role-request-menu" (click)="openMyRoleRequest()" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors">
         <i class="fas fa-user-shield w-4 text-center text-indigo-500"></i>ขอเปลี่ยนสิทธิ์การใช้งาน
+      </button>
+      <button *ngIf="canRequestDeptChange" id="btn-my-dept-change-menu" (click)="openMyDeptChange()" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors">
+        <i class="fas fa-right-left w-4 text-center text-blue-500"></i>ขอเปลี่ยนกลุ่มงาน
       </button>
       <button (click)="openChangePasswordModal(); showProfileDropdown = false" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors">
         <i class="fas fa-key w-4 text-center text-orange-500"></i>เปลี่ยนรหัสผ่าน

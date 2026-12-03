@@ -8,6 +8,7 @@ import Swal from 'sweetalert2';
 import { ZoneBadgeComponent } from '../shared/zone-badge';
 import { UserDeptAdminComponent, canHaveExtraDepts } from '../shared/user-dept-admin';
 import { RoleRequestAdminComponent, ROLE_ON_BEHALF } from '../shared/role-request-admin';
+import { DeptChangeAdminComponent } from '../shared/dept-change-admin';
 import { roleRequestLabel } from '../shared/my-role-request';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
 
@@ -17,7 +18,7 @@ interface UsersSyncMappingRow { field: string; khd_field: string; excluded: bool
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [CommonModule, FormsModule, ZoneBadgeComponent, UserDeptAdminComponent, RoleRequestAdminComponent],
+  imports: [CommonModule, FormsModule, ZoneBadgeComponent, UserDeptAdminComponent, RoleRequestAdminComponent, DeptChangeAdminComponent],
   templateUrl: './user-management.html'
 })
 export class UserManagementComponent implements OnInit {
@@ -117,6 +118,10 @@ export class UserManagementComponent implements OnInit {
   /** คำขอเปลี่ยนสิทธิ์ (23 พ.ย. 2569): ผู้ดูแลทุกระดับพิจารณาตามขอบเขต, ผู้ดูแลระดับพื้นที่ยื่นแทนได้ — backend ตรวจซ้ำ */
   @ViewChild('roleReqAdmin') roleReqAdmin?: RoleRequestAdminComponent;
   rolePending = 0;
+  /** คำขอเปลี่ยนกลุ่มงาน (3 ธ.ค. 2569): พิจารณาได้เฉพาะ super_admin — backend ตรวจซ้ำ */
+  @ViewChild('deptChangeAdmin') deptChangeAdmin?: DeptChangeAdminComponent;
+  deptChangePending = 0;
+  onDeptChangePending(n: number) { this.deptChangePending = n; this.cdr.detectChanges(); }
   canFileRoleRequest = false;
   readonly roleRequestLabel = roleRequestLabel;
   onRolePending(n: number) { this.rolePending = n; this.cdr.detectChanges(); }
@@ -145,6 +150,7 @@ export class UserManagementComponent implements OnInit {
     if (this.isCentralAdmin) setTimeout(() => this.deptAdmin?.loadRequests());
     this.canFileRoleRequest = ROLE_ON_BEHALF.includes(role);
     if (this.isAdmin) setTimeout(() => this.roleReqAdmin?.load());
+    if (this.isSuperAdmin) setTimeout(() => this.deptChangeAdmin?.load());
     this.loadDepartments();
     this.loadHospitals();
     this.loadDistricts();

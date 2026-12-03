@@ -106,6 +106,7 @@ require('./routes/forecast');        // ระบบเตือนล่วง�
 require('./routes/work-center');     // ศูนย์งานผู้ดูแล: รออนุมัติ / ยังไม่ส่ง / คุณภาพข้อมูล / แจ้งเตือนหน่วยบริการ
 require('./routes/user-departments'); // กลุ่มงานเพิ่มเติมของผู้ใช้: ขอ / กำหนด / อนุมัติ
 require('./routes/user-role-requests'); // คำขอเปลี่ยนสิทธิ์การใช้งาน (Role): ขอเอง / ยื่นแทน / อนุมัติตามขอบเขต
+require('./routes/user-dept-change'); // คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก): ผู้ใช้/ผู้ดูแลขอเอง / super_admin อนุมัติ
 
 // Mount Router ที่ path /khupskpi/api
 app.use('/khupskpi/api', apiRouter);
