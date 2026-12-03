@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, ChangeDetectorRef, ViewChild } from '@angular/core';
+import { ITYPES, ITYPE_KEYS } from '../shared/indicator-types';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -489,16 +490,13 @@ export class KpiManageComponent implements OnInit {
     return khd?.khd_fiscal_year ? `${text} (ปีงบ ${khd.khd_fiscal_year})` : text;
   }
 
-  // ดึงประเภทตัวชี้วัด (R9, MOPH, SSJ, RMW, Other) — badge สีต่างกัน
+  // ดึงประเภทตัวชี้วัด — ชุดเดียวกับ KHD (3 ธ.ค. 2569: กระทรวง/ผู้ว่าฯ/ตรวจราชการ/รมว./เขตฯ/สสจ.; ตัด "อื่น ๆ")
   getIndicatorTypes(item: any): Array<{ type: string; color: string; label: string }> {
-    const types: Array<{ type: string; color: string; label: string }> = [];
-    if (item?.r9 && String(item.r9).trim() && item.r9 !== '0') types.push({ type: 'r9', color: 'bg-blue-100 text-blue-700', label: 'R9' });
-    if (item?.moph && String(item.moph).trim() && item.moph !== '0') types.push({ type: 'moph', color: 'bg-red-100 text-red-700', label: 'MOPH' });
-    if (item?.ssj && String(item.ssj).trim() && item.ssj !== '0') types.push({ type: 'ssj', color: 'bg-green-100 text-green-700', label: 'SSJ' });
-    if (item?.rmw && String(item.rmw).trim() && item.rmw !== '0') types.push({ type: 'rmw', color: 'bg-yellow-100 text-yellow-700', label: 'RMW' });
-    if (item?.other && String(item.other).trim() && item.other !== '0') types.push({ type: 'other', color: 'bg-gray-100 text-gray-700', label: 'อื่นๆ' });
-    return types;
+    return ITYPES.filter(t => t.key !== 'none' && item?.[t.key] && String(item[t.key]).trim() && item[t.key] !== '0')
+      .map(t => ({ type: t.key, color: t.badge.replace(/ border-\S+/, ''), label: t.short }));
   }
+  /** ช่องเลือกประเภทตัวชี้วัดในหน้าต่างแก้ไข */
+  readonly ITYPE_OPTIONS = ITYPES.filter(t => t.key !== 'none');
 
   // แปลง khd_fiscal_year (comma-list เช่น "2569,2570") เป็น array — ใช้ทั้งกรองและแสดง badge
   getFiscalYears(item: any): string[] {
@@ -1539,7 +1537,9 @@ export class KpiManageComponent implements OnInit {
         src.moph = Number(src.moph) === 1;
         src.ssj = Number(src.ssj) === 1;
         src.rmw = Number(src.rmw) === 1;
-        src.other = Number(src.other) === 1;
+        src.ceo_policy = Number(src.ceo_policy) === 1;
+        src.inspection_kpi = Number(src.inspection_kpi) === 1;
+        // other ("อื่น ๆ") ไม่มีในหน้าจอแล้ว — คงค่าเดิมที่โหลดมา (backend ไม่ส่ง = ไม่เปลี่ยน)
         src.is_cumulative = Number(src.is_cumulative) === 1;
         src.use_sub_indicator_export = Number(src.use_sub_indicator_export) === 1;
         src.result_formula = src.result_formula || '';
@@ -1565,7 +1565,7 @@ export class KpiManageComponent implements OnInit {
         this.selectedYutInModal = null;
         this.selectedOffTypes = [];
         this.setModalFiscalYears([String(getCurrentFiscalYear())]);
-        this.currentItem = { ...baseDefaults, r9: false, moph: false, ssj: false, rmw: false, other: false, is_cumulative: false, use_sub_indicator_export: false, result_formula: '', custom_vars: [], pct_formula: '', result_manual: false, pct_manual: false, target_monthly: '', quarter_mode: '', weight: 1, target_condition: 'GTE', evaluation_mode: 'any_one', sub_rollup_mode: 'auto', item_no: '', export_items: false };
+        this.currentItem = { ...baseDefaults, r9: false, moph: false, ssj: false, rmw: false, ceo_policy: false, inspection_kpi: false, is_cumulative: false, use_sub_indicator_export: false, result_formula: '', custom_vars: [], pct_formula: '', result_manual: false, pct_manual: false, target_monthly: '', quarter_mode: '', weight: 1, target_condition: 'GTE', evaluation_mode: 'any_one', sub_rollup_mode: 'auto', item_no: '', export_items: false };
       } else {
         this.currentItem = { ...baseDefaults };
       }
@@ -2560,11 +2560,12 @@ export class KpiManageComponent implements OnInit {
       { key: 'target_condition',    desc: 'เงื่อนไข: GTE=มากกว่าเท่ากับ / GT=มากกว่า / LTE=น้อยกว่าเท่ากับ / LT=น้อยกว่า / EQ=เท่ากับ', example: 'GTE' },
       { key: 'weight',              desc: 'น้ำหนัก (ตัวเลข ค่าเริ่มต้น 1)', example: '1' },
       { key: 'table_process',       desc: 'ชื่อตาราง MySQL: ขึ้นต้นด้วยตัวอักษร a-z ใช้ได้ a-z 0-9 _ เท่านั้น', example: 'kpi_ncd_001' },
-      { key: 'r9',                  desc: 'ตัวชี้วัดระดับเขต 9 (1=ใช่, 0=ไม่ใช่)', example: '0' },
-      { key: 'moph',                desc: 'ตัวชี้วัดกระทรวงสาธารณสุข (1=ใช่, 0=ไม่ใช่)', example: '1' },
-      { key: 'ssj',                 desc: 'ตัวชี้วัด สสจ.นครราชสีมา (1=ใช่, 0=ไม่ใช่)', example: '1' },
-      { key: 'rmw',                 desc: 'ตัวชี้วัดผู้ว่าราชการจังหวัด (1=ใช่, 0=ไม่ใช่)', example: '0' },
-      { key: 'other',               desc: 'ตัวชี้วัดอื่นๆ (1=ใช่, 0=ไม่ใช่)', example: '0' },
+      { key: 'moph',                desc: 'ประเภท กระทรวง (1=ใช่, 0=ไม่ใช่)', example: '1' },
+      { key: 'ceo_policy',          desc: 'ประเภท ผู้ว่าฯ (1=ใช่, 0=ไม่ใช่)', example: '0' },
+      { key: 'inspection_kpi',      desc: 'ประเภท ตรวจราชการ (1=ใช่, 0=ไม่ใช่)', example: '0' },
+      { key: 'rmw',                 desc: 'ประเภท รมว. (1=ใช่, 0=ไม่ใช่)', example: '0' },
+      { key: 'r9',                  desc: 'ประเภท เขตฯ (1=ใช่, 0=ไม่ใช่)', example: '0' },
+      { key: 'ssj',                 desc: 'ประเภท สสจ. (1=ใช่, 0=ไม่ใช่)', example: '1' },
       { key: 'evaluation_mode',     desc: 'โหมดประเมิน: any_one=เฉพาะบางประเภท / all_required=ทุกประเภทบังคับ', example: 'any_one' },
       { key: 'required_off_types',  desc: 'รหัสหน่วยบริการ คั่นด้วย , เช่น 05,06,07 (ใช้เมื่อ evaluation_mode=any_one เท่านั้น)', example: '05,06,07' },
       { key: 'description',         desc: 'รายละเอียดเพิ่มเติม (ไม่จำเป็น)', example: 'ตรวจสอบจาก KHD ทุกเดือน' },
@@ -2669,7 +2670,7 @@ export class KpiManageComponent implements OnInit {
             else addErr(4, 'dept_name', `ไม่พบกลุ่มงาน "${obj.dept_name}" ในระบบ`);
           }
 
-          ['r9','moph','ssj','rmw','other'].forEach(flag => {
+          [...ITYPE_KEYS].forEach(flag => {
             obj[flag] = obj[flag] === '1' || obj[flag] === 1 || obj[flag] === 'true' || obj[flag] === 'ใช่';
           });
 
@@ -2886,7 +2887,7 @@ export class KpiManageComponent implements OnInit {
   /** จำนวนแถวที่ "ใช้ค่า KHD" ได้ต่อหัวข้อ (ตามการค้นหา — ไม่ขึ้นกับชิปหัวข้อที่เลือก, เฉพาะหัวข้อที่ผู้ใช้มีสิทธิ์) + all = รวม */
   khdApplyCounts: Record<string, number> = {};
   private khdDiffSearched: KhdDiffRow[] = [];
-  readonly khdDiffKinds: KhdDiffKind[] = ['ref', 'name', 'table_process', 'in_year', 'criteria', 'types', 'extra_types', 'hostype', 'fiscal_year', 'dept', 'main', 'yut', 'weight', 'upload', 'status'];
+  readonly khdDiffKinds: KhdDiffKind[] = ['ref', 'name', 'table_process', 'in_year', 'criteria', 'types', 'hostype', 'fiscal_year', 'dept', 'main', 'yut', 'weight', 'upload', 'status'];
   readonly khdDiffKindLabel = KHD_DIFF_KIND_LABEL;
   /** ตัวเลือกหน่วยนับผลงาน (พิมพ์หน่วยอื่นเองได้ — 13 พ.ย. 2569) */
   readonly UNIT_OPTIONS = ['ร้อยละ', 'ราย', 'คน', 'แห่ง', 'ครั้ง', 'อำเภอ', 'ตำบล', 'หมู่บ้าน', 'ชุมชน', 'โรงเรียน', 'ครัวเรือน', 'เรื่อง', 'โครงการ', 'ระดับ', 'คะแนน', 'อัตราต่อแสนประชากร', 'อัตราต่อพันประชากร', 'อัตราต่อพันการเกิดมีชีพ', 'วัน', 'บาท'];
@@ -3025,7 +3026,7 @@ export class KpiManageComponent implements OnInit {
       case 'fiscal_year': return msg(await firstValueFrom(this.authService.applyKhdFiscalYear(ids, this.khdCompareYear)));
       case 'dept': case 'main': return msg(await firstValueFrom(this.authService.applyKhdOrg(ids, [kind], this.khdCompareYear)));
       // ค่ารายปีงบ (30 พ.ย. 2569): อยู่ในปีงบ/น้ำหนัก/ประเภทเพิ่มเติม/ยุทธศาสตร์ = ดึงค่าทั้งปีงบจาก KHD (เขียนแถวรายปีครบทุกช่อง)
-      case 'in_year': case 'weight': case 'extra_types': case 'yut': return msg(await firstValueFrom(this.authService.applyKhdYear(this.khdCompareYear, ids)));
+      case 'in_year': case 'weight': case 'yut': return msg(await firstValueFrom(this.authService.applyKhdYear(this.khdCompareYear, ids)));
       case 'status': case 'upload': {
         const res: any = await firstValueFrom(this.authService.bulkSetUploadExcel(ids, 1));
         if (!res?.success) throw new Error(res?.message || 'ไม่สำเร็จ');

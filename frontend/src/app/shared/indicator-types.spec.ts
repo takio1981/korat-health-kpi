@@ -4,14 +4,18 @@ import { filterRiskItems } from '../chart/risk-view';
 
 // ประเภทตัวชี้วัดในหน้ารายงานสถิติ (20 พ.ย. 2569)
 describe('indicator-types', () => {
-  it('ครบ 5 ประเภทหลัก + ไม่ระบุประเภท คีย์ตรงกับ backend', () => {
-    expect(ITYPES.map(t => t.key)).toEqual(['r9', 'moph', 'ssj', 'rmw', 'other', 'none']);
-    expect(itypeInfo('r9')?.label).toBe('R9 เขต 9');
-    expect(itypeInfo('rmw')?.label).toBe('RMW ผู้ว่าฯ');
+  it('ครบ 6 ประเภทตาม KHD + ไม่ระบุประเภท คีย์ตรงกับ backend (3 ธ.ค. 2569 — ไม่มี อื่น ๆ)', () => {
+    expect(ITYPES.map(t => t.key)).toEqual(['moph', 'ceo_policy', 'inspection_kpi', 'rmw', 'r9', 'ssj', 'none']);
+    expect(ITYPES.map(t => t.label)).toEqual(['กระทรวง', 'ผู้ว่าฯ', 'ตรวจราชการ', 'รมว.', 'เขตฯ', 'สสจ.', 'ไม่ระบุประเภท']);
+    expect(itypeInfo('r9')?.label).toBe('เขตฯ');
+    expect(itypeInfo('rmw')?.label).toBe('รมว.');   // rmw = รมว. (เดิมเขียนผิดเป็น ผู้ว่าฯ)
+    expect(itypeInfo('ceo_policy')?.label).toBe('ผู้ว่าฯ');
+    expect(itypeInfo('other')).toBeUndefined();
     expect(itypeInfo('xx')).toBeUndefined();
   });
   it('itypesOfRow: หลายประเภท / ไม่มีธง = none', () => {
-    expect(itypesOfRow({ r9: 1, moph: '1', ssj: 0 })).toEqual(['r9', 'moph']);
+    expect(itypesOfRow({ r9: 1, moph: '1', ssj: 0, inspection_kpi: 1 })).toEqual(['moph', 'inspection_kpi', 'r9']);
+    expect(itypesOfRow({ other: 1 })).toEqual(['none']);
     expect(itypesOfRow({})).toEqual(['none']);
   });
   it('buildTypeMonthly: เส้นละประเภท สีตามป้าย ตัดประเภทที่ไม่มีข้อมูลรายเดือน เดือนไม่มีคู่ = null', () => {

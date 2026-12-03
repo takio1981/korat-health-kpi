@@ -10,9 +10,9 @@ const db = require('../db');
 
 /** ค่าที่แยกตามปีงบ (ชื่อเดียวกับคอลัมน์ใน kpi_indicators) */
 const FY_BASE_FIELDS = ['is_active', 'criterion', 'target_condition', 'target_percentage', 'r9', 'moph', 'ssj', 'rmw', 'other',
-    'main_yut', 'main_indicator_id', 'weight'];
+    'ceo_policy', 'inspection_kpi', 'main_yut', 'main_indicator_id', 'weight'];   // ceo_policy/inspection_kpi มีในตารางหลักแล้ว (3 ธ.ค. 2569)
 /** ค่าที่มีเฉพาะรายปี (KHD report_fiscal_year_config มี แต่ kpi_indicators ไม่มี) — ไม่ตั้ง = 0 */
-const FY_EXTRA_FIELDS = ['ceo_policy', 'inspection_kpi', 'yut'];
+const FY_EXTRA_FIELDS = ['yut'];
 const FY_FIELDS = [...FY_BASE_FIELDS, ...FY_EXTRA_FIELDS];
 const FY_FLAG_FIELDS = new Set(['is_active', 'r9', 'moph', 'ssj', 'rmw', 'other', 'ceo_policy', 'inspection_kpi', 'yut']);
 const FY_INT_FIELDS = new Set(['main_yut', 'main_indicator_id']);
@@ -75,7 +75,16 @@ async function rebuildIndicatorFyView(conn = db, { force = false } = {}) {
             const [vcols] = await conn.query('SHOW COLUMNS FROM kpi_indicators_fy');
             const have = new Set(vcols.map(c => c.Field));
             const want = [...cols.map(c => c.Field), ...FY_EXTRA_FIELDS, 'fiscal_year', 'in_year', 'has_fy_row', 'fy_khd_synced_at'];
-            if (want.length === have.size && want.every(c => have.has(c))) return false;
+            // ชื่อคอลัมน์ตรงกันยังไม่พอ: ค่ารายปีที่ย้ายจาก "เฉพาะรายปี" ไปมีในตารางหลัก (ceo_policy/inspection_kpi — 3 ธ.ค. 2569)
+            // ต้องเปลี่ยนเป็น COALESCE(f.x, k.x) — ตรวจว่านิยาม VIEW อ้างคอลัมน์ของตารางหลักครบทุกค่ารายปี
+            let defOk = true;
+            try {
+                const [[v]] = await conn.query('SELECT VIEW_DEFINITION AS d FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', ['kpi_indicators_fy']);
+                const d = String(v?.d || '').toLowerCase();
+                const colSet = new Set(cols.map(c => c.Field));
+                defOk = !!d && FY_BASE_FIELDS.filter(c => colSet.has(c)).every(c => d.includes('`k`.`' + c.toLowerCase() + '`'));
+            } catch (_) { /* อ่านนิยามไม่ได้ = ใช้การตรวจชื่อคอลัมน์อย่างเดียว */ }
+            if (defOk && want.length === have.size && want.every(c => have.has(c))) return false;
         } catch (_) { /* ยังไม่มี VIEW */ }
     }
     const over = new Set(FY_BASE_FIELDS);

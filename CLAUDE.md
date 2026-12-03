@@ -404,7 +404,7 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - **ตัวกรองของหน้าต่าง (11 พ.ย. 2569 — ผู้ใช้สั่ง):** เปิดหน้าต่างแล้ว `applyDashboardFiltersToAddKpi()` นำตัวกรองหน้าบันทึกผลงานมาใช้ (ชื่อตัวชี้วัด, หมวดหมู่, ประเภทหน่วยบริการ, ตัวชี้วัดของ, ประเภทตัวชี้วัด;
   หน่วยงานแปลงชื่อ → id ใน `syncAddKpiDeptsFromDashboard()` หลังโหลดรายการหน่วยงาน) + ตัวกรองเพิ่ม `#add-kpi-extra-filters`: สถานะ (`addKpiStatus` ค่าตั้งต้น เปิดใช้งาน),
   ประเภทหน่วยบริการ (`addKpiSelHosTypes` **จำกัดหน่วยบริการปลายทาง** — เฉพาะเพิ่มให้หลายแห่ง), ชื่อตัวชี้วัด, ตัวชี้วัดของ (`indicatorOfTypes()` ความหมายเดียวกับตัวกรองตารางหลัก: all_required = ทุกประเภท),
-  ประเภทตัวชี้วัด r9/moph/ssj/rmw/other, ปุ่มล้างตัวกรอง — `GET /kpi-template` คืน r9…other + is_active และ `?include_inactive=1` เฉพาะ role ที่เข้าหน้า kpi-manage ได้ (kpi-setup ไม่ส่ง = เปิดใช้งานเท่านั้น)
+  ประเภทตัวชี้วัด (ITYPE_KEYS 6 ประเภท), ปุ่มล้างตัวกรอง — `GET /kpi-template` คืนธงประเภท + is_active และ `?include_inactive=1` เฉพาะ role ที่เข้าหน้า kpi-manage ได้ (kpi-setup ไม่ส่ง = เปิดใช้งานเท่านั้น)
   — Test: `api/tests/kpi-template-filters.test.js`, `dashboard.spec.ts`
 - **หน่วยบริการที่เพิ่มแล้ว + ป้ายสรุปกดกรอง (15 พ.ย. 2569 — ผู้ใช้สั่ง):** `GET /kpi-template/added?year_bh=` (routes/dashboard.js) คืน `{ [indicator_id]: hospcode[] }` = คู่ที่มีแถวใน kpi_results (ความหมายเดียวกับ "มีอยู่แล้ว" ของ setup_insert_new)
   ขอบเขตเดียวกับ GET /hospitals + ROLE_SCOPE_OWN_DEPT กรองหน่วยงาน — `loadAddKpiList()` โหลดคู่กับแม่แบบ (โหลดใหม่เมื่อเปลี่ยนปีงบ, ล้มเหลว = ใช้ kpiData) → `buildAddKpiList()` แถวมี `_added`/`_addedTitle` (tooltip แยกประเภท)/`_state`
@@ -1167,7 +1167,7 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
   | frontend เทียบจาก**ค่าปัจจุบัน** `khdOrgMatch()` (shared/khd-diff.ts) — ปรับแล้วเห็นผลทันที `applyOrgUpdates()`, ชิป `filterKhdStatus = 'dept'|'main'`, แถบสีม่วง `#khd-org-banner` (+ จำนวนที่ยังจับคู่ไม่ได้/ปุ่มไปจับคู่),
   แถว kind `dept`/`main` ในหน้าต่างรายละเอียด (`#btn-khd-diff-dept`/`#btn-khd-diff-main`) — ข้อมูลจริง 11 พ.ย. 2569: 152 คู่ หน่วยงานต่าง 16 (ระบบยังไม่ระบุหน่วยงาน) หมวดหมู่หลักต่าง 2, KHD ไม่ระบุหมวดหมู่ 72
   — Test: `api/tests/khd-org.test.js`, `shared/khd-diff.spec.ts`, `kpi-manage.spec.ts`
-- **เทียบ/ปรับประเภทตัวชี้วัด + ประเภทหน่วยบริการกับ KHD (9 พ.ย. 2569 — ผู้ใช้สั่ง):** `services/khd-types.js` (ฟังก์ชันล้วน) — ประเภทตัวชี้วัด = r9/moph/ssj/rmw/other
+- **เทียบ/ปรับประเภทตัวชี้วัด + ประเภทหน่วยบริการกับ KHD (9 พ.ย. 2569 — ผู้ใช้สั่ง):** `services/khd-types.js` (ฟังก์ชันล้วน) — ประเภทตัวชี้วัด = ITYPE_KEYS 6 ประเภท (3 ธ.ค. 2569 — เดิม r9/moph/ssj/rmw/other)
   (KHD `reports` + **ค่าปีงบใน `report_fiscal_year_config` (r9/moph/ssj/rmw) ก่อน** — ปีงบ 2570 KHD ตั้งครบทุกตัว), null/'0' = 0 | ประเภทหน่วยบริการ = `hostypeSetting(evaluation_mode, required_off_types)`
   key 'all' (all_required ไม่สนรายการ) / 'any:05,07' (เรียง ไม่ซ้ำ) / 'unset' — KHD unset = `hostype_match: null` (ไม่นับต่าง ไม่มีค่าให้ใช้)
   | `GET /report-compare` แนบ `types_match`/`hostype_match` + ค่าทั้ง 2 ฝั่ง + summary `types_different`/`hostype_different` | `POST /indicators/apply-khd-types { ids, year_bh, parts: ['types'|'hostype'] }`
@@ -1529,7 +1529,13 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - Frontend: options ของกราฟสร้างใน `chart/chart-builders.ts` (ฟังก์ชันล้วน มี unit test) + แสดงผ่าน `shared/apex-box.ts`
   (bind options object เดียว) — ชื่อยาวใช้ `wrapLabel()` ตัดหลายบรรทัด ไม่ตัดท้ายทิ้ง (ชื่อหมวดหมู่หลายตัวขึ้นต้นเหมือนกัน)
 - Test: `api/tests/chart-stats.test.js`, `frontend/src/app/chart/chart.spec.ts`
-- **แยกตามประเภทตัวชี้วัด (20 พ.ย. 2569 — ผู้ใช้สั่ง: R9 เขต 9 / MOPH กระทรวง / SSJ สสจ. / RMW ผู้ว่าฯ / อื่น ๆ ครบทุกประเภท):** ธง `kpi_indicators.r9/moph/ssj/rmw/other` (หลายประเภทได้, ไม่มีธง = `none`)
+- **ชุดประเภทตัวชี้วัด = KHD report_fiscal_year_config (3 ธ.ค. 2569 — ผู้ใช้ตอบคำถามทีละข้อ):** `ITYPE_KEYS` = moph (กระทรวง) / ceo_policy (ผู้ว่าฯ) / inspection_kpi (ตรวจราชการ) / rmw (รมว.) / r9 (เขตฯ) / ssj (สสจ.) — ชื่อแสดงภาษาไทยตามที่สั่ง เรียงตามลำดับนี้
+  — **แหล่งเดียว:** backend `services/indicator-types.js` (khd-types.js / khd-year-fields.js / recording-stats ใช้ ITYPE_KEYS) = frontend `shared/indicator-types.ts` `ITYPE_KEYS`/`ITYPES` (dashboard, kpi-manage, indicator-badges, khd-types อ่านจากที่นี่ — **ห้ามเขียนรายการประเภทซ้ำในไฟล์อื่น**)
+  — ตัด "อื่น ๆ" (`other` — KHD ไม่มี) ออกจากตัวเลือก/ป้าย/การเทียบ KHD: คอลัมน์ในฐานคงไว้ ไม่ลบข้อมูล, PUT /indicators **ไม่ส่ง other/ceo_policy/inspection_kpi = คงค่าเดิม**, ตัวชี้วัดที่มีแต่ other = "ไม่ระบุประเภท"
+  — `kpi_indicators.ceo_policy`/`inspection_kpi` (เพิ่ม 3 ธ.ค. 2569 — เดิมมีเฉพาะ kpi_indicator_fiscal_year) อยู่ใน `FY_BASE_FIELDS` (VIEW = COALESCE(รายปี, ตารางหลัก)) — `rebuildIndicatorFyView()` ตรวจนิยาม VIEW (`` `k`.`คอลัมน์` `` ครบทุกค่ารายปี) ไม่ใช่แค่ชื่อคอลัมน์ (เดิมชื่อเหมือนกันแต่สูตรต่าง = ไม่สร้างใหม่)
+  — **yut ของ KHD ไม่ใช่ประเภทตัวชี้วัด** (ผู้ใช้ยืนยัน: ยุทธศาสตร์ = main_yut, KHD เทียบผ่าน main_yut_id; ฟิลด์ yut ของ KHD เป็น 0/ว่างทุกแถว) — หัวข้อ "ประเภทเพิ่มเติม" (extra_types) ในการเทียบ KHD ถูกตัดออก
+  — ค่าจาก KHD เข้าระบบด้วยปุ่มเดิม ("ใช้ค่า KHD" ประเภทตัวชี้วัด / "ดึงค่าทั้งปีงบจาก KHD") ไม่ดึงอัตโนมัติ | Test: `api/tests/indicator-types-khd.test.js`, `indicator-types.test.js`, `khd-types.test.js`, `shared/indicator-types.spec.ts`
+- **แยกตามประเภทตัวชี้วัด (20 พ.ย. 2569 — ผู้ใช้สั่ง: แยกตามประเภทครบทุกประเภท — ชุดประเภทปัจจุบันดูข้อบน):** ธง `kpi_indicators.r9/moph/ssj/rmw/other` (หลายประเภทได้, ไม่มีธง = `none`)
   — `services/indicator-types.js` (`ITYPE_ALL`, `itypeCond()` ชื่อคอลัมน์จากรายการคงที่เท่านั้น, `addItypeFilter(clauses, col, value)` = subquery ไม่ขึ้นกับ alias, คีย์ไม่รู้จักทั้งหมด = `1 = 0`) = frontend `shared/indicator-types.ts` (`ITYPES` สีเดียวกับป้ายหน้าบันทึกผลงาน)
   | พารามิเตอร์ `itype` ใน `/report/chart-stats`, by-indicator/hospital/district/year, recording-status*, by-dept-summary*, `/report/ai-summary` + `ai-tab-summary` (คำอธิบายตัวกรอง) — **endpoint รายงานใหม่ที่รับ zone/hostype ต้องรับ itype ด้วย**
   | ⚠️ **คิวรีที่นับรายการตัวชี้วัดจาก `kpi_indicators` โดยตรง (ไม่ผ่าน kpi_results/kpi_summary) ต้องกรองที่ `i.id` ด้วย** — สรุปรายหน่วยงาน + หน้าเจาะลึกเคยกรองแค่ CTE ของ kpi_results ทำให้จำนวนตัวชี้วัดไม่เปลี่ยน (แก้ 20 พ.ย. 2569, ชุดทดสอบตรวจทุกแถบใน `indicator-types.test.js`)

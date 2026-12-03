@@ -3,7 +3,8 @@ import { typesText, hostypeText } from './khd-types';
 // ข้อความเทียบประเภทตัวชี้วัด/ประเภทหน่วยบริการกับ KHD (9 พ.ย. 2569)
 describe('khd-types', () => {
   it('typesText: เฉพาะที่เป็น 1 (null/"0"/ว่าง = ไม่ใช่), ไม่มีเลย = ไม่ระบุ', () => {
-    expect(typesText({ r9: 1, moph: '0', ssj: null, rmw: 1, other: '' })).toBe('R9, RMW');
+    expect(typesText({ r9: 1, moph: '0', ssj: null, rmw: 1, other: 1 })).toBe('รมว., เขตฯ');   // other ไม่ใช่ประเภทแล้ว
+    expect(typesText({ ceo_policy: 1, inspection_kpi: '1' })).toBe('ผู้ว่าฯ, ตรวจราชการ');
     expect(typesText({ r9: 0 })).toBe('ไม่ระบุ');
     expect(typesText(null)).toBe('ไม่ระบุ');
   });

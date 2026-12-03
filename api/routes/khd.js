@@ -96,7 +96,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
         let match = 0, different = 0, missing_local = 0, missing_remote = 0, criteria_different = 0;
         let khd_inactive_count = 0, suggest_disable_count = 0, types_different = 0, hostype_different = 0, fiscal_year_different = 0;
         let dept_different = 0, main_different = 0, org_unmatched = 0, ref_different = 0, ref_conflict = 0;
-        let weight_different = 0, extra_types_different = 0, yut_different = 0, local_not_in_year = 0, upload_suggest = 0, local_other_years = 0;
+        let weight_different = 0, yut_different = 0, local_not_in_year = 0, upload_suggest = 0, local_other_years = 0;
 
         // Helper: ถ้า KHD report inactive (=0) แต่ Local ยัง upload_excel=0 → suggest = ปิด upload_excel
         const computeSuggest = (khdIsActive, localUploadExcel) => {
@@ -145,7 +145,6 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                 const yearCmp = compareKhdYearFields(khd, fyConfig, local, { resolver: khdResolver, yutNames });
                 if (!yearCmp.in_year_match) local_not_in_year++;
                 if (yearCmp.weight_match === false) weight_different++;
-                if (!yearCmp.extra_types_match) extra_types_different++;
                 if (yearCmp.yut_match === false) yut_different++;
                 if (yearCmp.suggest_disable_by_upload) upload_suggest++;
                 if (orgCmp.dept_match === false) dept_different++;
@@ -279,7 +278,7 @@ apiRouter.get('/report-compare', authenticateToken, isSuperAdmin, async (req, re
                 khd_inactive: khd_inactive_count, suggest_disable: suggest_disable_count,
                 criteria_different, types_different, hostype_different, fiscal_year_different,
                 dept_different, main_different, org_unmatched, year_bh,
-                weight_different, extra_types_different, yut_different, local_not_in_year, upload_suggest, local_other_years,
+                weight_different, yut_different, local_not_in_year, upload_suggest, local_other_years,
                 // ตารางหลัก = รายงานของปีงบใน KHD (24 พ.ย. 2569)
                 khd_year_total: khdRows.length,
                 khd_year_active: [...fyConfigMap.values()].filter(f => !(f.is_active === 0 || f.is_active === '0')).length,
@@ -359,7 +358,7 @@ apiRouter.post('/indicators/apply-khd-criteria', authenticateToken, requireActio
     }
 });
 
-// POST /indicators/apply-khd-types — ปรับ "ประเภทตัวชี้วัด" (r9/moph/ssj/rmw/other) และ/หรือ "ประเภทหน่วยบริการ" (evaluation_mode + required_off_types)
+// POST /indicators/apply-khd-types — ปรับ "ประเภทตัวชี้วัด" (moph/ceo_policy/inspection_kpi/rmw/r9/ssj — 3 ธ.ค. 2569 ตรงกับ KHD report_fiscal_year_config) และ/หรือ "ประเภทหน่วยบริการ" (evaluation_mode + required_off_types)
 // ให้เท่ากับ KHD (9 พ.ย. 2569) — body { ids, year_bh, parts: ['types'|'hostype'] } — server อ่านค่าจาก KHD ใหม่เสมอ (ไม่เชื่อค่าจาก client)
 // ด้วยการจับคู่เดียวกับ GET /report-compare + ค่าปีงบ (report_fiscal_year_config) ก่อนค่าทั่วไป | KHD ไม่ได้ตั้งประเภทหน่วยบริการ = ข้าม (ไม่ล้างค่าเดิม)
 apiRouter.post('/indicators/apply-khd-types', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
@@ -371,7 +370,7 @@ apiRouter.post('/indicators/apply-khd-types', authenticateToken, requireAction('
     if (parts.length === 0) return res.status(400).json({ success: false, message: 'กรุณาระบุสิ่งที่จะปรับ (ประเภทตัวชี้วัด / ประเภทหน่วยบริการ)' });
     const yearBh = req.body?.year_bh ? String(req.body.year_bh) : String(currentFiscalYear());
     try {
-        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, table_process, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types'), [yearBh, ids]);
+        const [locals] = await db.query(yearLocalsSql('id, kpi_indicators_name, table_process, r9, moph, ssj, rmw, ceo_policy, inspection_kpi, evaluation_mode, required_off_types'), [yearBh, ids]);
         const found = await findKhdForLocals(remoteDb, db, ids, yearBh);   // จับคู่เดียวกับ GET /report-compare (24 พ.ย. 2569)
         const updated = [], skipped = [];
         let hostypeChanged = false;
@@ -723,7 +722,7 @@ apiRouter.post('/report-compare/sync', authenticateToken, isSuperAdmin, async (r
     }
 });
 
-const KHD_REPORT_ADD_COLS = 'report_id, report_name, report_code, table_process, data_source, target_percentage, target_condition, dept, main_yut, main_indicator, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types';
+const KHD_REPORT_ADD_COLS = 'report_id, report_name, report_code, table_process, data_source, target_percentage, target_condition, dept, main_yut, main_indicator, r9, moph, ssj, rmw, ceo_policy, inspection_kpi, evaluation_mode, required_off_types';
 
 apiRouter.post('/report-compare/add-from-khd', authenticateToken, isSuperAdmin, async (req, res) => {
     const remoteDb = getRemotePool();

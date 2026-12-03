@@ -188,14 +188,14 @@ apiRouter.post('/indicators/bulk-import', authenticateToken, requireAction('kpi-
         return res.status(400).json({ success: false, message: 'ไม่มีข้อมูลสำหรับนำเข้า' });
     const results = [];
     for (const row of rows) {
-        const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = row;
+        const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = row;
         const formula = parseFormulaInput(result_formula);
         if (formula.error) { results.push({ name: kpi_indicators_name, status: 'error', message: formula.error }); continue; }
         try {
             const [r] = await db.query(
-                `INSERT INTO kpi_indicators (kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [kpi_indicators_name, kpi_indicators_id || null, main_indicator_id || null, dept_id || null, target_percentage || null, normTargetCondition(target_condition), criterion || null, weight || null, kpi_indicators_code || null, table_process || null, description || null, r9 ? 1 : 0, moph ? 1 : 0, ssj ? 1 : 0, rmw ? 1 : 0, other ? 1 : 0, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value]
+                `INSERT INTO kpi_indicators (kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [kpi_indicators_name, kpi_indicators_id || null, main_indicator_id || null, dept_id || null, target_percentage || null, normTargetCondition(target_condition), criterion || null, weight || null, kpi_indicators_code || null, table_process || null, description || null, r9 ? 1 : 0, moph ? 1 : 0, ssj ? 1 : 0, rmw ? 1 : 0, other ? 1 : 0, ceo_policy ? 1 : 0, inspection_kpi ? 1 : 0, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value]
             );
             results.push({ name: kpi_indicators_name, status: 'success', id: r.insertId });
         } catch (e) {
@@ -280,7 +280,7 @@ apiRouter.get('/indicators/suggest-code', authenticateToken, requireAction('kpi-
 });
 
 apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'add'), async (req, res) => {
-    const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = req.body;
+    const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = req.body;
     // ชื่อตัวชี้วัดต้องมี (22 พ.ย. 2569 — เดิมบันทึกตัวชี้วัดไม่มีชื่อได้ ตรวจเฉพาะตอนนำเข้า Excel)
     if (!String(kpi_indicators_name ?? '').trim()) return res.status(400).json({ success: false, code: 'NAME_REQUIRED', message: 'กรุณาระบุชื่อตัวชี้วัด' });
     if (table_process && !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(table_process)) {
@@ -307,9 +307,9 @@ apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'ad
         }
         if (!codeFinal) codeFinal = tpFinal.replace(/_/g, '-');
         const [r] = await db.query(
-            `INSERT INTO kpi_indicators (kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [kpi_indicators_name, kpi_indicators_id || null, main_indicator_id || null, dept_id || null, target_percentage || null, normTargetCondition(target_condition), criterion || null, weight || null, codeFinal, tpFinal, description || null, r9 ? 1 : 0, moph ? 1 : 0, ssj ? 1 : 0, rmw ? 1 : 0, other ? 1 : 0, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value]
+            `INSERT INTO kpi_indicators (kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, table_process, description, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [kpi_indicators_name, kpi_indicators_id || null, main_indicator_id || null, dept_id || null, target_percentage || null, normTargetCondition(target_condition), criterion || null, weight || null, codeFinal, tpFinal, description || null, r9 ? 1 : 0, moph ? 1 : 0, ssj ? 1 : 0, rmw ? 1 : 0, other ? 1 : 0, ceo_policy ? 1 : 0, inspection_kpi ? 1 : 0, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value]
         );
         // LINE notify: created
         try {
@@ -328,7 +328,7 @@ apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'ad
         if (fy) {
             const extra = {};
             for (const k of ['ceo_policy', 'inspection_kpi', 'yut', 'main_yut']) if (req.body[k] !== undefined) extra[k] = req.body[k];
-            await upsertIndicatorYear(db, r.insertId, fy, extra, req.user.userId);
+            await upsertIndicatorYear(db, r.insertId, fy, extra, req.user.userId);   // ค่าเดียวกับตารางหลัก (ผู้ว่าฯ/ตรวจราชการ ลงทั้ง 2 ตาราง)
         }
         res.json({ success: true, message: 'Created successfully', id: r.insertId, table_process: tpFinal, kpi_indicators_code: codeFinal, fiscal_year: fy });
     } catch (error) {
@@ -337,7 +337,7 @@ apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'ad
 });
 
 apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
-    const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, is_active, table_process, description, r9, moph, ssj, rmw, other, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = req.body;
+    const { kpi_indicators_name, kpi_indicators_id, main_indicator_id, dept_id, target_percentage, target_condition, criterion, weight, kpi_indicators_code, is_active, table_process, description, r9, moph, ssj, rmw, other, ceo_policy, inspection_kpi, evaluation_mode, required_off_types, is_cumulative, use_sub_indicator_export, result_formula } = req.body;
     // ชื่อตัวชี้วัดต้องมี — UPDATE ด้านล่างเขียนชื่อทุกครั้ง: ไม่ส่ง/ว่าง = ชื่อหาย (22 พ.ย. 2569)
     if (!String(kpi_indicators_name ?? '').trim()) return res.status(400).json({ success: false, code: 'NAME_REQUIRED', message: 'กรุณาระบุชื่อตัวชี้วัด' });
     // ค่าเพิ่มเติมที่ตั้งชื่อเอง + สูตรร้อยละ — ไม่ส่ง custom_vars/pct_formula มา = ใช้ค่าเดิม (ผู้เรียกเดิมไม่กระทบ)
@@ -411,10 +411,14 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
         } catch (_) {}
 
         // ค่ารายปี (ตามลำดับคอลัมน์ใน UPDATE): fy = ใช้ค่าเดิมของตารางหลัก แล้วเขียนค่าที่ส่งมาลงแถวของปีงบ
+        // ไม่ส่ง other / ceo_policy / inspection_kpi = คงค่าเดิม (3 ธ.ค. 2569 — หน้าจอเลิกใช้ "อื่น ๆ" แล้ว: ไม่ส่งมา ห้ามล้างข้อมูลเดิมเป็น 0)
+        const [[curFlags]] = await db.query('SELECT other, ceo_policy, inspection_kpi FROM kpi_indicators WHERE id = ?', [req.params.id]);
+        const keepFlag = (v, k) => (v === undefined ? (Number(curFlags?.[k]) ? 1 : 0) : (v ? 1 : 0));
         const yearVals = {
             main_indicator_id: main_indicator_id || null, target_percentage: target_percentage || null, target_condition: normTargetCondition(target_condition),
             criterion: criterion || null, weight: weight || null, is_active: is_active ? 1 : 0,
-            r9: r9 ? 1 : 0, moph: moph ? 1 : 0, ssj: ssj ? 1 : 0, rmw: rmw ? 1 : 0, other: other ? 1 : 0,
+            r9: r9 ? 1 : 0, moph: moph ? 1 : 0, ssj: ssj ? 1 : 0, rmw: rmw ? 1 : 0, other: keepFlag(other, 'other'),
+            ceo_policy: keepFlag(ceo_policy, 'ceo_policy'), inspection_kpi: keepFlag(inspection_kpi, 'inspection_kpi'),
         };
         let baseVals = yearVals;
         if (fy) {
@@ -422,13 +426,16 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
             if (b) baseVals = b;
         }
         await db.query(
-            `UPDATE kpi_indicators SET kpi_indicators_name=?, kpi_indicators_id=?, main_indicator_id=?, dept_id=?, target_percentage=?, target_condition=?, criterion=?, weight=?, kpi_indicators_code=?, is_active=?, table_process=?, description=?, r9=?, moph=?, ssj=?, rmw=?, other=?, evaluation_mode=?, required_off_types=?, is_cumulative=?, use_sub_indicator_export=?, result_formula=? WHERE id=?`,
-            [kpi_indicators_name, kpi_indicators_id || null, baseVals.main_indicator_id, dept_id || null, baseVals.target_percentage, baseVals.target_condition, baseVals.criterion, baseVals.weight, kpi_indicators_code || null, baseVals.is_active, table_process || null, description || null, baseVals.r9, baseVals.moph, baseVals.ssj, baseVals.rmw, baseVals.other, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value, req.params.id]
+            `UPDATE kpi_indicators SET kpi_indicators_name=?, kpi_indicators_id=?, main_indicator_id=?, dept_id=?, target_percentage=?, target_condition=?, criterion=?, weight=?, kpi_indicators_code=?, is_active=?, table_process=?, description=?, r9=?, moph=?, ssj=?, rmw=?, other=?, ceo_policy=?, inspection_kpi=?, evaluation_mode=?, required_off_types=?, is_cumulative=?, use_sub_indicator_export=?, result_formula=? WHERE id=?`,
+            [kpi_indicators_name, kpi_indicators_id || null, baseVals.main_indicator_id, dept_id || null, baseVals.target_percentage, baseVals.target_condition, baseVals.criterion, baseVals.weight, kpi_indicators_code || null, baseVals.is_active, table_process || null, description || null, baseVals.r9, baseVals.moph, baseVals.ssj, baseVals.rmw, baseVals.other, baseVals.ceo_policy, baseVals.inspection_kpi, normalizeEvalMode(evaluation_mode), normalizeOffTypes(required_off_types), is_cumulative ? 1 : 0, use_sub_indicator_export ? 1 : 0, formula.value, req.params.id]
         );
         if (fy) {
             const extra = {};
-            for (const k of ['ceo_policy', 'inspection_kpi', 'yut', 'main_yut']) if (req.body[k] !== undefined) extra[k] = req.body[k];
-            await upsertIndicatorYear(db, Number(req.params.id), fy, { ...yearVals, ...extra }, req.user.userId);
+            for (const k of ['yut', 'main_yut']) if (req.body[k] !== undefined) extra[k] = req.body[k];
+            // ค่าที่ไม่ได้ส่งมา (other/ceo_policy/inspection_kpi) = ไม่เปลี่ยนแถวของปีงบ (ไม่ใช้ค่าของตารางหลักทับค่ารายปี)
+            const yv = { ...yearVals };
+            for (const [k, v] of [['other', other], ['ceo_policy', ceo_policy], ['inspection_kpi', inspection_kpi]]) if (v === undefined) delete yv[k];
+            await upsertIndicatorYear(db, Number(req.params.id), fy, { ...yv, ...extra }, req.user.userId);
             const { main_yut, ...rest } = req.body;   // ยุทธศาสตร์ของปีงบอยู่ในแถวรายปีแล้ว — ไม่ทับตารางหลัก
             await saveHierarchyFields(db, 'kpi_indicators', req.params.id, rest);
         } else {

@@ -543,7 +543,7 @@ async function computeChartStats(user, q) {
             groupQuery('COALESCE(s.dept_id, 0)', "COALESCE(MAX(s.dept_name), 'ไม่ระบุกลุ่มงาน')"),
             groupQuery('s.indicator_id', 'MAX(i.kpi_indicators_name)',
                 ", MAX(mi.main_indicator_name) AS main_indicator_name, MAX(s.dept_name) AS dept_name, MAX(i.criterion) AS criterion, MAX(i.target_condition) AS target_condition, MAX(i.result_formula) AS result_formula"
-                + ", MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.`other`) AS `other`"),
+                + ", MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.`other`) AS `other`, MAX(i.ceo_policy) AS ceo_policy, MAX(i.inspection_kpi) AS inspection_kpi"),
             groupQuery("COALESCE(s.distid, '')", "COALESCE(MAX(s.distname), 'ไม่ระบุอำเภอ')"),
             groupQuery("COALESCE(s.hostype, '')", "MAX(s.hostype)"),
             db.query(`SELECT COALESCE(mi.id, 0) AS gkey, COALESCE(MAX(mi.main_indicator_name), 'ไม่ระบุหมวดหมู่') AS gname, COUNT(*) AS pairs, ${CHART_MONTHLY_SQL}

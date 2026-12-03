@@ -1,15 +1,15 @@
 /**
- * เทียบ/ปรับ "ประเภทตัวชี้วัด" (r9/moph/ssj/rmw/other) และ "ประเภทหน่วยบริการ" (evaluation_mode + required_off_types) กับ KHD (9 พ.ย. 2569)
+ * เทียบ/ปรับ "ประเภทตัวชี้วัด" (moph/ceo_policy/inspection_kpi/rmw/r9/ssj — 3 ธ.ค. 2569 ตัด other) และ "ประเภทหน่วยบริการ" (evaluation_mode + required_off_types) กับ KHD (9 พ.ย. 2569)
  *   - services/khd-types.js: ค่าปีงบ (report_fiscal_year_config) ก่อนค่าทั่วไป, all_required ไม่สนรายการ, any_one เทียบรายการ (เรียงแล้ว), KHD ไม่ตั้ง = ไม่นับต่าง
  *   - POST /indicators/apply-khd-types: server อ่าน KHD ใหม่, ปรับเฉพาะส่วนที่เลือก, KHD ไม่ตั้งประเภทหน่วยบริการ = ข้าม — KHD จำลอง (ห้ามเชื่อม KHD จริง)
  */
 const mockReports = [
     { report_id: 970001, table_process: 'test_khdtype_a', report_code: 'TEST_KHDTYPE_A', data_source: 'excel',
-      r9: 1, moph: 0, ssj: null, rmw: 0, other: null, evaluation_mode: 'any_one', required_off_types: '["07","05"]' },
+      r9: 1, moph: 0, ssj: null, rmw: 0, other: 1, ceo_policy: 1, inspection_kpi: 0, evaluation_mode: 'any_one', required_off_types: '["07","05"]' },
     { report_id: 970002, table_process: 'test_khdtype_b', report_code: 'TEST_KHDTYPE_B', data_source: 'excel',
       r9: 0, moph: 1, ssj: 1, rmw: 0, other: '0', evaluation_mode: 'any_one', required_off_types: null },
 ];
-const mockFy = [{ report_id: 970001, fiscal_year: 2570, r9: 0, moph: 1, ssj: 1, rmw: null }];
+const mockFy = [{ report_id: 970001, fiscal_year: 2570, r9: 0, moph: 1, ssj: 1, rmw: null, ceo_policy: null, inspection_kpi: 1 }];
 // ปีงบ 2571 ไม่มีค่าเฉพาะปี (null) = ใช้ค่าทั่วไปของ reports
 const mockFyMore = [{ report_id: 970001, fiscal_year: 2571 }, { report_id: 970002, fiscal_year: 2571 }];
 jest.mock('../db-remote', () => ({
@@ -34,15 +34,16 @@ const { compareKhdTypes, hostypeSetting, khdIndicatorTypes } = require('../servi
 
 describe('services/khd-types.js', () => {
     test('ประเภทตัวชี้วัด: ค่าปีงบ (ไม่ใช่ null) ก่อนค่าทั่วไป, null/"0" = 0', () => {
-        expect(khdIndicatorTypes(mockReports[0], null)).toEqual({ r9: 1, moph: 0, ssj: 0, rmw: 0, other: 0 });
-        expect(khdIndicatorTypes(mockReports[0], mockFy[0])).toEqual({ r9: 0, moph: 1, ssj: 1, rmw: 0, other: 0 });
+        expect(khdIndicatorTypes(mockReports[0], null)).toEqual({ moph: 0, ceo_policy: 1, inspection_kpi: 0, rmw: 0, r9: 1, ssj: 0 });   // other ของ KHD ไม่ใช่ประเภทแล้ว
+        // ค่าปีงบ null = ใช้ค่า reports (ceo_policy 1, rmw 0)
+        expect(khdIndicatorTypes(mockReports[0], mockFy[0])).toEqual({ moph: 1, ceo_policy: 1, inspection_kpi: 1, rmw: 0, r9: 0, ssj: 1 });
     });
     test('ประเภทหน่วยบริการ: all_required ไม่สนรายการ, any_one เทียบรายการแบบเรียงแล้ว, ว่าง = unset', () => {
         expect(hostypeSetting('all_required', '["05"]').key).toBe('all');
         expect(hostypeSetting('any_one', '["07","05","05"]').key).toBe('any:05,07');
         expect(hostypeSetting('any_one', null).key).toBe('unset');
         expect(hostypeSetting(null, '["05"]').key).toBe('unset');
-        const c = compareKhdTypes(mockReports[0], null, { r9: 1, moph: 0, ssj: 0, rmw: 0, other: null, evaluation_mode: 'any_one', required_off_types: '["05","07"]' });
+        const c = compareKhdTypes(mockReports[0], null, { r9: 1, moph: 0, ssj: 0, rmw: 0, other: 1, ceo_policy: 1, evaluation_mode: 'any_one', required_off_types: '["05","07"]' });
         expect([c.types_match, c.hostype_match]).toEqual([true, true]);
         // KHD ไม่ได้ตั้งประเภทหน่วยบริการ = ไม่นับว่าต่าง (null)
         expect(compareKhdTypes(mockReports[1], null, { evaluation_mode: 'all_required' }).hostype_match).toBeNull();
@@ -52,7 +53,7 @@ describe('services/khd-types.js', () => {
 let app, db, saToken, hosToken;
 const ids = {};
 const api = (p) => '/khupskpi/api' + p;
-const row = async (id) => (await db.query('SELECT r9, moph, ssj, rmw, other, evaluation_mode, required_off_types FROM kpi_indicators WHERE id = ?', [id]))[0][0];
+const row = async (id) => (await db.query('SELECT moph, ceo_policy, inspection_kpi, rmw, r9, ssj, evaluation_mode, required_off_types FROM kpi_indicators WHERE id = ?', [id]))[0][0];
 // รหัสอ้างอิง = report_id ของรายงานจำลอง (คีย์จับคู่กับ KHD — 26 พ.ย. 2569)
 const refFor = (tp) => { const r = mockReports.find(x => x.table_process === tp); return r ? String(r.report_id) : null; };
 const add = async (name, tp) => (await db.query(
@@ -85,14 +86,14 @@ describe('POST /indicators/apply-khd-types', () => {
     test('ปรับเฉพาะประเภทตัวชี้วัด (ค่าปีงบ 2570) — ประเภทหน่วยบริการไม่เปลี่ยน', async () => {
         const res = await apply(saToken, { ids: [ids.a], year_bh: '2570', parts: ['types'] });
         expect(res.status).toBe(200);
-        expect(await row(ids.a)).toEqual({ r9: 0, moph: 1, ssj: 1, rmw: 0, other: 0, evaluation_mode: 'all_required', required_off_types: null });
+        expect(await row(ids.a)).toEqual({ moph: 1, ceo_policy: 1, inspection_kpi: 1, rmw: 0, r9: 0, ssj: 1, evaluation_mode: 'all_required', required_off_types: null });
     });
     test('ปรับประเภทหน่วยบริการ (ปีงบไม่มีค่าเฉพาะ = ค่าทั่วไป) | KHD ไม่ตั้ง = ข้าม | ไม่พบใน KHD = ข้าม | ตรงแล้ว = ข้าม', async () => {
         const res = await apply(saToken, { ids: [ids.a, ids.b, ids.c], year_bh: '2571', parts: ['types', 'hostype'] });
         expect(res.status).toBe(200);
         expect(res.body.hostype_changed).toBe(true);
         const a = await row(ids.a);
-        expect(a).toEqual({ r9: 1, moph: 0, ssj: 0, rmw: 0, other: 0, evaluation_mode: 'any_one', required_off_types: '["05","07"]' });
+        expect(a).toEqual({ moph: 0, ceo_policy: 1, inspection_kpi: 0, rmw: 0, r9: 1, ssj: 0, evaluation_mode: 'any_one', required_off_types: '["05","07"]' });
         const b = await row(ids.b);
         expect([b.moph, b.ssj, b.rmw, b.evaluation_mode]).toEqual([1, 1, 0, 'all_required']);   // ประเภทตัวชี้วัดปรับ, ประเภทหน่วยบริการคงเดิม
         expect(res.body.skipped.map(s => s.reason)).toEqual(['ไม่อยู่ในปีงบ 2571 ของ KHD']);

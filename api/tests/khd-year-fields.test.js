@@ -1,6 +1,6 @@
 /**
  * เทียบ/ดึงค่าตัวชี้วัดรายปีงบจาก KHD report_fiscal_year_config (30 พ.ย. 2569 — ผู้ใช้สั่ง) — KHD จำลอง (ห้ามเชื่อม KHD จริง)
- *   - services/khd-year-fields.js: น้ำหนัก, ceo_policy/inspection_kpi/yut, ยุทธศาสตร์ (main_yut_id ของ KHD → ชื่อ → ตัวจับคู่), upload_excel = 1 → แนะนำปิดส่งออก
+ *   - services/khd-year-fields.js: น้ำหนัก, ประเภทตัวชี้วัดครบ 6 (ceo_policy/inspection_kpi รวมอยู่ในประเภทแล้ว — 3 ธ.ค. 2569; yut ไม่ใช่ประเภท), ยุทธศาสตร์ (main_yut_id ของ KHD → ชื่อ → ตัวจับคู่), upload_excel = 1 → แนะนำปิดส่งออก
  *   - GET /report-compare: ฝั่งระบบใช้ค่าของปีงบที่เทียบ + หัวข้อใหม่ + ตัวชี้วัดของปีอื่นไม่นับเป็น "ไม่อยู่ในปีงบ KHD"
  *   - POST /indicators/apply-khd-year: เขียนแถวรายปีครบทุกช่อง, ตารางหลักไม่เปลี่ยน, not_in_khd, log
  *   - ปุ่มปรับค่าเดิม (apply-khd-criteria) ของตัวที่แยกปีแล้ว = เขียนแถวของปีงบ ไม่ใช่ตารางหลัก
@@ -40,7 +40,7 @@ describe('services/khd-year-fields.js (ฟังก์ชันล้วน)', (
         expect(khdWithYear(mockReports[0], mockFy[0], yutNames)).toMatchObject({ main_indicator: MAIN_NAME, main_yut: YUT_NAME, weight: '2.50' });
         const c = compareKhdYearFields(mockReports[0], mockFy[0],
             { in_year: 1, weight: '2.5', ceo_policy: 0, inspection_kpi: 0, yut: 0, yut_id: 5, upload_excel: 0 }, { resolver, yutNames });
-        expect(c).toMatchObject({ in_year_match: true, weight_match: true, extra_types_match: false, yut_match: true, khd_yut_local_id: 5, suggest_disable_by_upload: true });
+        expect(c).toMatchObject({ in_year_match: true, weight_match: true, yut_match: true, khd_yut_local_id: 5, suggest_disable_by_upload: true });
         const n = compareKhdYearFields(mockReports[1], mockFy[1], { in_year: 0, weight: null, upload_excel: 0 }, { resolver, yutNames });
         expect(n).toMatchObject({ in_year_match: false, weight_match: null, yut_match: null, suggest_disable_by_upload: false });
     });
@@ -48,7 +48,7 @@ describe('services/khd-year-fields.js (ฟังก์ชันล้วน)', (
         const fmt = (v) => String(Number(v));
         expect(khdYearUpdate(mockReports[0], mockFy[0], { resolver, yutNames, criterionOf: fmt })).toEqual({
             is_active: 1, criterion: '85.5', target_condition: 'LTE', r9: 1, moph: 0, ssj: 0, rmw: 0,
-            ceo_policy: 1, inspection_kpi: 0, yut: 0, weight: '2.5', main_yut: 5, main_indicator_id: 9 });
+            ceo_policy: 1, inspection_kpi: 0, weight: '2.5', main_yut: 5, main_indicator_id: 9 });   // ไม่มี yut (ไม่ใช่ประเภท)
         const u = khdYearUpdate(mockReports[1], mockFy[1], { resolver: { resolve: () => ({ status: 'unmatched' }) }, criterionOf: fmt });
         expect(u).toEqual({ is_active: 0, criterion: '10', target_condition: 'GTE' });
     });
@@ -97,7 +97,7 @@ describe('GET /report-compare + POST /indicators/apply-khd-year', () => {
         expect(res.status).toBe(200);
         const a = res.body.items.find(i => i.local_id === ids.a);
         expect(a).toMatchObject({ local_in_year: 1, in_year_match: true, khd_weight: '2.5', local_weight: '1', weight_match: false,
-            extra_types_match: false, khd_yut_local_id: yutId, yut_match: false, khd_upload_excel: 1, suggest_disable_by_upload: true, criteria_match: false });
+            khd_yut_local_id: yutId, yut_match: false, khd_upload_excel: 1, suggest_disable_by_upload: true, criteria_match: false });
         const b = res.body.items.find(i => i.local_id === ids.b);
         expect(b).toMatchObject({ local_in_year: 0, in_year_match: false });
         expect(res.body.items.find(i => i.local_id === ids.c)).toMatchObject({ status: 'missing_remote' });

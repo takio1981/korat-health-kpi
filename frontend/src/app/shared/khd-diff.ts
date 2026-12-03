@@ -2,20 +2,16 @@
 // 1 แถว = 1 หัวข้อที่ต่างกันของตัวชี้วัด 1 ตัว (ชื่อ / เกณฑ์ / ประเภทตัวชี้วัด / ประเภทหน่วยบริการ / กลุ่มงาน / หมวดหมู่หลัก / สถานะใน KHD)
 import { KHD_TYPE_KEYS, KHD_TYPE_LABEL, typesText, hostypeText } from './khd-types';
 
-// 30 พ.ย. 2569 (ตัวชี้วัดรายปีงบ — ค่าจาก KHD report_fiscal_year_config): in_year / weight / extra_types / yut → "ดึงค่าทั้งปีงบจาก KHD", upload → ปิดส่งออก KHD
+// 30 พ.ย. 2569 (ตัวชี้วัดรายปีงบ — ค่าจาก KHD report_fiscal_year_config): in_year / weight / yut → "ดึงค่าทั้งปีงบจาก KHD", upload → ปิดส่งออก KHD
 export type KhdDiffKind = 'ref' | 'name' | 'table_process' | 'criteria' | 'types' | 'hostype' | 'fiscal_year' | 'dept' | 'main' | 'status'
-  | 'in_year' | 'weight' | 'extra_types' | 'yut' | 'upload';
+  | 'in_year' | 'weight' | 'yut' | 'upload';
 export const KHD_DIFF_KIND_LABEL: Record<KhdDiffKind, string> = {
   ref: 'รหัสอ้างอิง', name: 'ชื่อตัวชี้วัด', table_process: 'table_process', criteria: 'เกณฑ์', types: 'ประเภทตัวชี้วัด', hostype: 'ประเภทหน่วยบริการ', fiscal_year: 'ปีงบประมาณ',
   dept: 'กลุ่มงาน', main: 'หมวดหมู่หลัก', status: 'สถานะใน KHD',
-  in_year: 'อยู่ในปีงบ', weight: 'น้ำหนัก', extra_types: 'ประเภทเพิ่มเติม', yut: 'ยุทธศาสตร์', upload: 'KHD อัปโหลด Excel เอง',
+  in_year: 'อยู่ในปีงบ', weight: 'น้ำหนัก', yut: 'ยุทธศาสตร์', upload: 'KHD อัปโหลด Excel เอง',
 };
 /** หัวข้อที่ปรับด้วย "ดึงค่าทั้งปีงบจาก KHD" (POST /indicators/apply-khd-year) */
-export const KHD_YEAR_KINDS: KhdDiffKind[] = ['in_year', 'weight', 'extra_types', 'yut'];
-const EXTRA_TYPE_LABEL: Record<string, string> = { ceo_policy: 'นโยบายผู้บริหาร', inspection_kpi: 'ตรวจราชการ', yut: 'ยุทธศาสตร์ (yut)' };
-export function extraTypesText(t: any): string {
-  return Object.keys(EXTRA_TYPE_LABEL).filter(k => Number(t?.[k]) === 1).map(k => EXTRA_TYPE_LABEL[k]).join(', ') || 'ไม่มี';
-}
+export const KHD_YEAR_KINDS: KhdDiffKind[] = ['in_year', 'weight', 'yut'];
 
 export interface KhdDiffRow {
   id: number; name: string; table_process: string;
@@ -210,9 +206,6 @@ export function buildKhdDiffRows(indicators: any[], ctx: KhdDiffContext): KhdDif
     }
     if (k.weight_match === false) {
       rows.push({ ...base, kind: 'weight', local: k.local_weight ?? 'ไม่ระบุ', khd: String(k.khd_weight), detail: '' });
-    }
-    if (k.extra_types_match === false) {
-      rows.push({ ...base, kind: 'extra_types', local: extraTypesText(k.local_extra_types), khd: extraTypesText(k.khd_extra_types), detail: '' });
     }
     if (k.yut_match === false) {
       const nameOf = ctx.yutName;

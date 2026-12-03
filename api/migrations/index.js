@@ -792,6 +792,9 @@ const migrationsReady = (async () => {
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS ssj TINYINT(1) DEFAULT 0`); } catch(e) {}
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS rmw TINYINT(1) DEFAULT 0`); } catch(e) {}
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS other TINYINT(1) DEFAULT 0`); } catch(e) {}
+        // ประเภทตัวชี้วัดตาม KHD report_fiscal_year_config (3 ธ.ค. 2569 — ผู้ใช้สั่ง): ผู้ว่าฯ / ตรวจราชการ — เดิมมีเฉพาะในตารางค่ารายปีงบ
+        try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS ceo_policy TINYINT(1) DEFAULT 0`); } catch(e) {}
+        try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS inspection_kpi TINYINT(1) DEFAULT 0`); } catch(e) {}
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS description TEXT NULL`); } catch(e) {}
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS evaluation_mode VARCHAR(20) NULL COMMENT 'any_one | all_required'`); } catch(e) {}
         try { await db.query(`ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS required_off_types TEXT NULL COMMENT 'JSON array of hostypecode เช่น ["05","06","07"]'`); } catch(e) {}

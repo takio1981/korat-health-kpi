@@ -213,7 +213,7 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
                MAX(i.kpi_indicators_name) AS ind_name, MAX(i.dept_id) AS dept_id, MAX(i.main_indicator_id) AS main_id,
                MAX(COALESCE(mi.yut_id, i.main_yut)) AS yut_id, MAX(i.result_formula) AS result_formula,
                MAX(COALESCE(i.result_manual, 0)) AS manual, MAX(i.quarter_mode) AS quarter_mode,
-               MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.other) AS other,
+               MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.other) AS other, MAX(i.ceo_policy) AS ceo_policy, MAX(i.inspection_kpi) AS inspection_kpi,
                GROUP_CONCAT(CONCAT(r.month_bh, '|', IF(NULLIF(TRIM(r.actual_value), '') IS NULL, 0, 1), '|', IFNULL(r.status, ''), '|', IFNULL(r.is_locked, 0), '|', IFNULL(DATE_FORMAT(r.created_at, '%Y%m%d%H%i%s'), 0)) SEPARATOR ';') AS cells
         FROM kpi_results r
         JOIN kpi_indicators_fy i ON i.id = r.indicator_id AND i.fiscal_year = r.year_bh
@@ -250,7 +250,7 @@ async function loadRecordingStats(user, q = {}, now = new Date()) {
             indicator_id: Number(r.indicator_id), hospcode: String(r.hospcode).trim(), ind_name: r.ind_name, result_formula: r.result_formula,
             dept_id: r.dept_id, dept_name: deptN.get(String(r.dept_id)) || '', main_id: r.main_id, main_name: mainN.get(String(r.main_id)) || '',
             yut_id: r.yut_id, yut_name: yutN.get(String(r.yut_id)) || '',
-            itypes: ['r9', 'moph', 'ssj', 'rmw', 'other'].filter(k => Number(r[k]) === 1),
+            itypes: ITYPE_KEYS.filter(k => Number(r[k]) === 1),
             hosname: h.hosname || r.hospcode, distid: h.distid || '', distname: distN.get(String(h.distid)) || '', zone: h.zone ? String(h.zone) : '',
             hostype: h.hostype || '', hostype_name: typeN.get(String(h.hostype)) || '',
             manual: Number(r.manual) === 1, quarter: r.quarter_mode === 'quarter',

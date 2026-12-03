@@ -308,7 +308,7 @@
           <div class="border-t border-blue-200 pt-3">
             <h5 class="font-bold text-gray-800 text-sm mb-2"><i class="fas fa-lightbulb mr-1 text-yellow-500"></i>E. เคล็ดลับ</h5>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-              <div class="bg-white rounded-lg p-2 border border-gray-200"><i class="fas fa-tags text-indigo-500 mr-1"></i><b>ป้ายประเภท</b> หน้าชื่อตัวชี้วัด — <span class="px-1 bg-blue-100 text-blue-700 font-bold">R9</span> / <span class="px-1 bg-red-100 text-red-700 font-bold">MOPH</span> / <span class="px-1 bg-green-100 text-green-700 font-bold">SSJ</span> / <span class="px-1 bg-yellow-100 text-yellow-700 font-bold">RMW</span></div>
+              <div class="bg-white rounded-lg p-2 border border-gray-200"><i class="fas fa-tags text-indigo-500 mr-1"></i><b>ป้ายประเภท</b> หน้าชื่อตัวชี้วัด — <ng-container *ngFor="let t of ITYPE_OPTIONS; let last = last"><span class="px-1 font-bold" [ngClass]="t.badge">{{ t.short }}</span><ng-container *ngIf="!last"> / </ng-container></ng-container></div>
               <div class="bg-white rounded-lg p-2 border border-gray-200"><i class="fas fa-link text-teal-500 mr-1"></i><b>Cascade filter:</b> อำเภอ → หน่วยบริการ → หมวดหมู่ + ตัวชี้วัด แสดงเฉพาะที่เกี่ยวข้อง</div>
               <div class="bg-white rounded-lg p-2 border border-gray-200"><i class="fas fa-layer-group text-purple-500 mr-1"></i><b>Sub-indicators:</b> ตัวชี้วัดที่มีย่อย → main row แสดงค่า AVG ของ sub ทั้งหมด</div>
               <div class="bg-white rounded-lg p-2 border border-gray-200"><i class="fas fa-save text-green-500 mr-1"></i><b>ตรวจสอบแล้ว:</b> รายการที่มีผลงาน + ไม่มีค้างตรวจสอบ (สีพื้น teal)</div>
@@ -558,16 +558,8 @@
                          (change)="toggleSelectAllFilterArr(selectedTypes, typeFilterValues)" class="rounded text-indigo-600">
                   <span>เลือกทั้งหมด</span>
                 </label>
-                <label class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, 'r9')" (change)="toggleFilterItem(selectedTypes, 'r9')" class="rounded text-blue-600"><span>เขต 9</span></label>
-                <label class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, 'moph')" (change)="toggleFilterItem(selectedTypes, 'moph')" class="rounded text-red-600"><span>กระทรวง</span></label>
-                <label class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, 'ssj')" (change)="toggleFilterItem(selectedTypes, 'ssj')" class="rounded text-green-600"><span>สสจ.</span></label>
-                <label class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, 'rmw')" (change)="toggleFilterItem(selectedTypes, 'rmw')" class="rounded text-amber-600"><span>ผู้ว่าฯ</span></label>
-                <label class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
-                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, 'other')" (change)="toggleFilterItem(selectedTypes, 'other')" class="rounded text-gray-600"><span>อื่นๆ</span></label>
+                <label *ngFor="let t of ITYPE_OPTIONS" class="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer text-xs">
+                  <input type="checkbox" [checked]="isFilterSelected(selectedTypes, t.key)" (change)="toggleFilterItem(selectedTypes, t.key)" class="rounded"><span>{{ t.label }}</span></label>
               </div>
             </div>
             <button (click)="doSearch()" class="px-4 py-1 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg text-xs shadow transition-all flex items-center gap-1">

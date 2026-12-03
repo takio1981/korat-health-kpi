@@ -3,7 +3,8 @@
 //      reports = ข้อมูลหลัก (report_name/table_process/report_code/data_source/upload_excel) + กลุ่มงาน/ประเภทหน่วยบริการ (ผู้ใช้เลือกคงการเทียบไว้)
 // ฟังก์ชันล้วน (ยกเว้น loadKhdYutNames) — ใช้ใน GET /report-compare และ POST /indicators/apply-khd-year
 
-const FLAG_EXTRA = ['ceo_policy', 'inspection_kpi', 'yut'];
+// 3 ธ.ค. 2569: ceo_policy/inspection_kpi = ประเภทตัวชี้วัด (khd-types.js) | yut ของ KHD ไม่ใช่ประเภท (ยุทธศาสตร์ = main_yut_id) — ไม่มี "ประเภทเพิ่มเติม" แล้ว
+const { TYPE_KEYS } = require('./khd-types');
 const flag = (v) => (v === null || v === undefined || v === '' || v === '0' || Number(v) === 0 ? 0 : 1);
 const numOrNull = (v) => (v === null || v === undefined || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const isMatched = (r) => !!r && (r.status === 'mapped' || r.status === 'auto') && r.local_id != null;
@@ -30,15 +31,13 @@ function khdWithYear(khd, fy, yutNames) {
 
 /**
  * เทียบค่ารายปีที่ไม่มีในตัวเทียบเดิม: อยู่ในปีงบ, น้ำหนัก, ประเภทเพิ่มเติม, ยุทธศาสตร์, upload_excel
- * local = แถวของ VIEW kpi_indicators_fy ของปีงบที่เทียบ (in_year, weight, ceo_policy, inspection_kpi, yut, main_yut, yut_id, upload_excel)
+ * local = แถวของ VIEW kpi_indicators_fy ของปีงบที่เทียบ (in_year, weight, main_yut, yut_id, upload_excel)
  * resolver = loadKhdResolver() (แปลงชื่อยุทธศาสตร์ KHD → id ของระบบ)
  */
 function compareKhdYearFields(khd, fy, local, { resolver, yutNames } = {}) {
     const k = khdWithYear(khd, fy, yutNames);
     const khdWeight = trimNum(fy && fy.weight != null ? fy.weight : khd.weight);
     const locWeight = trimNum(local.weight);
-    const khdExtra = Object.fromEntries(FLAG_EXTRA.map(f => [f, flag(fy ? fy[f] : khd[f])]));
-    const locExtra = Object.fromEntries(FLAG_EXTRA.map(f => [f, flag(local[f])]));
     let yutRes = null;
     if (resolver && k.main_yut) yutRes = resolver.resolve('yut', k.main_yut);
     const khdYutId = isMatched(yutRes) ? Number(yutRes.local_id) : null;
@@ -49,8 +48,6 @@ function compareKhdYearFields(khd, fy, local, { resolver, yutNames } = {}) {
         in_year_match: Number(local.in_year) === 1,
         khd_weight: khdWeight, local_weight: locWeight,
         weight_match: khdWeight === null ? null : khdWeight === locWeight,
-        khd_extra_types: khdExtra, local_extra_types: locExtra,
-        extra_types_match: FLAG_EXTRA.every(f => khdExtra[f] === locExtra[f]),
         khd_main_yut_id: fy ? (fy.main_yut_id ?? null) : null,
         khd_yut_value: k.main_yut || null, khd_yut_status: yutRes ? yutRes.status : (k.main_yut ? 'unmatched' : 'none'),
         khd_yut_local_id: khdYutId, local_yut_id: locYutId,
@@ -72,11 +69,7 @@ function khdYearUpdate(khd, fy, { resolver, yutNames, criterionOf } = {}) {
     if (pct !== null && pct !== undefined && criterionOf) out.criterion = criterionOf(pct);
     const cond = fy && fy.target_condition ? fy.target_condition : khd.target_condition;
     if (cond) out.target_condition = String(cond).toUpperCase();
-    for (const t of ['r9', 'moph', 'ssj', 'rmw']) {
-        const v = fy && fy[t] != null ? fy[t] : khd[t];
-        if (v !== null && v !== undefined) out[t] = flag(v);
-    }
-    for (const t of FLAG_EXTRA) {
+    for (const t of TYPE_KEYS) {
         const v = fy && fy[t] != null ? fy[t] : khd[t];
         if (v !== null && v !== undefined) out[t] = flag(v);
     }
@@ -89,4 +82,4 @@ function khdYearUpdate(khd, fy, { resolver, yutNames, criterionOf } = {}) {
     return out;
 }
 
-module.exports = { FLAG_EXTRA, loadKhdYutNames, khdWithYear, compareKhdYearFields, khdYearUpdate };
+module.exports = { loadKhdYutNames, khdWithYear, compareKhdYearFields, khdYearUpdate };

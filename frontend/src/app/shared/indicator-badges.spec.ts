@@ -10,7 +10,7 @@ describe('indicatorBadges', () => {
   it('ครบทุกแถบตามคุณสมบัติ เรียงแบบหน้าบันทึกผลงาน', () => {
     const ind = { r9: 1, moph: 1, ssj: 0, rmw: '', other: null, evaluation_mode: 'any_one', required_off_types: '["07","18"]', unit: 'ร้อยละ',
       is_cumulative: 1, quarter_mode: 'quarter', target_monthly: 'latest', khd_report_id: 12, data_source: 'excel', khd_fiscal_year: '2569,2570' };
-    expect(keys(ind)).toEqual(['type-r9', 'type-moph', 'off', 'unit', 'calc', 'quarter', 'tmonth', 'src', 'fy']);
+    expect(keys(ind)).toEqual(['type-moph', 'type-r9', 'off', 'unit', 'calc', 'quarter', 'tmonth', 'src', 'fy']);
     const b = indicatorBadges(ind, c => ({ '07': 'รพช.', '18': 'รพ.สต.' } as any)[c] || c);
     expect(b.find(x => x.key === 'off')?.label).toBe('รพช., รพ.สต.');
     expect(b.find(x => x.key === 'calc')?.label).toBe('สะสม');
@@ -48,9 +48,9 @@ describe('IndicatorBadgesComponent', () => {
     http.expectOne(r => r.url.endsWith('/indicators')).flush([{ id: 7, r9: 1, unit: 'ราย', table_process: 'kpi_ncd_001' }, { id: 8, rmw: 1 }]);
     http.expectOne(r => r.url.endsWith('/hostype')).flush([]);
     f1.detectChanges(); f2.detectChanges();
-    expect(f1.nativeElement.textContent).toContain('R9');
+    expect(f1.nativeElement.textContent).toContain('เขตฯ');
     expect(f1.nativeElement.textContent).toContain('หน่วย: ราย');
-    expect(f2.nativeElement.textContent).toContain('RMW');
+    expect(f2.nativeElement.textContent).toContain('รมว.');
     expect(f2.nativeElement.textContent).toContain('local-only');
     // table_process ใต้ชื่อตัวชี้วัด (26 พ.ย. 2569) — ไม่มีค่า = ไม่แสดง, [tp]=false = ไม่แสดง
     expect(f1.nativeElement.querySelector('[data-badge="tp"]')?.textContent.trim()).toBe('kpi_ncd_001');

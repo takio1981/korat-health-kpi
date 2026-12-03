@@ -1,10 +1,13 @@
 // ข้อความแสดงผลการเทียบ "ประเภทตัวชี้วัด" / "ประเภทหน่วยบริการ" กับ KHD (9 พ.ย. 2569) — ฟังก์ชันล้วน ใช้ในหน้าจัดการตัวชี้วัด
 // ค่าที่เทียบและตัดสินว่าตรง/ต่าง มาจาก backend (api/services/khd-types.js ใน GET /report-compare: types_match / hostype_match)
 
-export const KHD_TYPE_KEYS = ['r9', 'moph', 'ssj', 'rmw', 'other'] as const;
-export const KHD_TYPE_LABEL: Record<string, string> = { r9: 'R9', moph: 'MOPH', ssj: 'SSJ', rmw: 'RMW', other: 'อื่นๆ' };
+import { ITYPES, ITYPE_KEYS } from './indicator-types';
 
-/** {r9:1, moph:0, ...} → "R9, SSJ" (ไม่มี = "ไม่ระบุ") — รับแถว kpi_indicators ได้ด้วย (ค่า null/'0' = ไม่ใช่) */
+/** ประเภทตัวชี้วัดที่เทียบกับ KHD — ชุดเดียวกับ api services/khd-types.js (3 ธ.ค. 2569) */
+export const KHD_TYPE_KEYS = ITYPE_KEYS;
+export const KHD_TYPE_LABEL: Record<string, string> = Object.fromEntries(ITYPES.filter(t => t.key !== 'none').map(t => [t.key, t.label]));
+
+/** {r9:1, moph:0, ...} → "กระทรวง, เขตฯ" (ไม่มี = "ไม่ระบุ") — รับแถว kpi_indicators ได้ด้วย (ค่า null/'0' = ไม่ใช่) */
 export function typesText(t: any): string {
   if (!t) return 'ไม่ระบุ';
   const on = (v: any) => v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '0';

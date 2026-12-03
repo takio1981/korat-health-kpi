@@ -48,9 +48,9 @@ apiRouter.get('/kpi-template', authenticateToken, async (req, res) => {
                 i.result_formula,
                 i.is_cumulative,
                 i.quarter_mode,
-                i.r9, i.moph, i.ssj, i.rmw, i.other,
+                i.r9, i.moph, i.ssj, i.rmw, i.other, i.ceo_policy, i.inspection_kpi,
                 i.is_active,
-                ${fyYear ? 'i.in_year, i.fiscal_year, i.ceo_policy, i.inspection_kpi, i.yut,' : '1 AS in_year,'}
+                ${fyYear ? 'i.in_year, i.fiscal_year, i.yut,' : '1 AS in_year,'}
                 d.dept_name
             FROM ${fyYear ? 'kpi_indicators_fy i JOIN kpi_indicators b ON b.id = i.id AND i.fiscal_year = ?' : 'kpi_indicators i'}
             LEFT JOIN kpi_main_indicators mi ON i.main_indicator_id = mi.id

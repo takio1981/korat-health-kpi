@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, inject, ChangeDetectorRef, NgZone, ElementRef, HostListener } from '@angular/core';
+import { ITYPES, ITYPE_KEYS } from '../shared/indicator-types';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../services/auth';
 import { ToastService } from '../services/toast.service';
@@ -521,7 +522,9 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   get hosTypeCodes(): string[] { return this.hosTypeList.map((h: any) => h.hostypecode); }
   get indOffTypeCodes(): string[] { return this._allHosTypes.map((h: any) => h.hostypecode); }
   readonly statusFilterValues: string[] = ['pass', 'fail', 'pending', 'reviewed', 'has_target_actual', 'no_target', 'no_actual', 'no_target_no_actual'];
-  readonly typeFilterValues: string[] = ['r9', 'moph', 'ssj', 'rmw', 'other'];
+  /** ประเภทตัวชี้วัด (3 ธ.ค. 2569 ตรงกับ KHD) — ชุดเดียวกับ shared/indicator-types.ts */
+  readonly typeFilterValues: string[] = [...ITYPE_KEYS];
+  readonly ITYPE_OPTIONS = ITYPES.filter(t => t.key !== 'none');
 
   showFilters: boolean = true;
   showGuide: boolean = false;
@@ -1711,10 +1714,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
         (s === 'no_actual' && hasTarget && !hasActual) ||
         (s === 'no_target_no_actual' && !hasTarget && !hasActual);
       const matchStatus = this.selectedStatuses.length === 0 || this.selectedStatuses.some(statusMatches);
-      const typeMatches = (t: string) =>
-        (t === 'r9' && item.r9 === 1) || (t === 'moph' && item.moph === 1) ||
-        (t === 'ssj' && item.ssj === 1) || (t === 'rmw' && item.rmw === 1) ||
-        (t === 'other' && item.other === 1);
+      const typeMatches = (t: string) => Number(item[t]) === 1 && (ITYPE_KEYS as string[]).includes(t);
       const matchType = this.selectedTypes.length === 0 || this.selectedTypes.some(typeMatches);
       return matchSearch && matchMain && matchIndicator && matchdept && matchYear && matchStatus && matchHospital && matchDistrict && matchZone && matchHosType && matchType;
     });
@@ -2682,11 +2682,8 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   addKpiIndicatorName = '';            // ชื่อตัวชี้วัด
   addKpiNameList: string[] = [];
   addKpiSelOffTypes: string[] = [];    // ตัวชี้วัดของ (ประเภทหน่วยบริการที่ตั้งไว้ในตัวชี้วัด)
-  addKpiSelKpiTypes: string[] = [];    // ประเภทตัวชี้วัด r9/moph/ssj/rmw/other
-  readonly ADD_KPI_TYPES = [
-    { key: 'r9', label: 'เขต 9' }, { key: 'moph', label: 'กระทรวง' }, { key: 'ssj', label: 'สสจ.' },
-    { key: 'rmw', label: 'ผู้ว่าฯ' }, { key: 'other', label: 'อื่นๆ' },
-  ];
+  addKpiSelKpiTypes: string[] = [];    // ประเภทตัวชี้วัด (ITYPE_KEYS)
+  readonly ADD_KPI_TYPES = ITYPES.filter(t => t.key !== 'none').map(t => ({ key: t.key, label: t.label }));
   /** ดูตัวชี้วัดที่ปิดใช้งานได้ (ตัวกรองสถานะ) — ผู้ดูแลที่เข้าหน้าจัดการตัวชี้วัดได้ (backend /kpi-template ตรวจซ้ำ) */
   get addKpiCanSeeInactive(): boolean {
     return (this.isAdmin || this.isLocalAdmin) && this.authService.canAccessPage('kpi-manage');
@@ -4658,27 +4655,10 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
     return { label: 'local-only', icon: 'fa-desktop', color: 'bg-gray-100 text-gray-500 border border-gray-200', title: 'ไม่พบเทียบเคียงกับ KHD (local-only)' };
   }
 
-  // ดึงประเภทตัวชี้วัด (R9, MOPH, SSJ, RMW, Other)
+  // ดึงประเภทตัวชี้วัด (3 ธ.ค. 2569: ชุดเดียวกับ KHD — กระทรวง/ผู้ว่าฯ/ตรวจราชการ/รมว./เขตฯ/สสจ.)
   getIndicatorTypes(item: any): Array<{type: string, color: string, label: string}> {
-    const types: Array<{type: string, color: string, label: string}> = [];
-
-    if (item.r9 && String(item.r9).trim()) {
-      types.push({ type: 'r9', color: 'bg-blue-100 text-blue-700', label: 'R9' });
-    }
-    if (item.moph && String(item.moph).trim()) {
-      types.push({ type: 'moph', color: 'bg-red-100 text-red-700', label: 'MOPH' });
-    }
-    if (item.ssj && String(item.ssj).trim()) {
-      types.push({ type: 'ssj', color: 'bg-green-100 text-green-700', label: 'SSJ' });
-    }
-    if (item.rmw && String(item.rmw).trim()) {
-      types.push({ type: 'rmw', color: 'bg-yellow-100 text-yellow-700', label: 'RMW' });
-    }
-    if (item.other && String(item.other).trim()) {
-      types.push({ type: 'other', color: 'bg-gray-100 text-gray-700', label: 'อื่นๆ' });
-    }
-
-    return types;
+    return ITYPES.filter(t => t.key !== 'none' && Number(item?.[t.key]) === 1)
+      .map(t => ({ type: t.key, color: t.badge.replace(/ border-\S+/, ''), label: t.short }));
   }
 
   isModified(item: any, month: string): boolean {

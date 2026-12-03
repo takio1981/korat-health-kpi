@@ -83,7 +83,7 @@ async function computeForecasts(scope, opts = {}) {
         SELECT s.indicator_id, s.hospcode, s.hosname, s.distid, s.distname, s.hostype, s.dept_id, s.dept_name, s.target_value,
                ${MONTH_KEYS.map(k => 's.' + k).join(', ')},
                i.kpi_indicators_name, i.target_condition, i.is_cumulative, i.result_formula, i.result_manual, i.target_monthly, i.quarter_mode,
-               i.r9, i.moph, i.ssj, i.rmw, i.other,
+               i.r9, i.moph, i.ssj, i.rmw, i.other, i.ceo_policy, i.inspection_kpi,
                mi.id AS main_id, mi.main_indicator_name, y.id AS yut_id, y.yut_name
         ${FROM_SQL} WHERE ${c.join(' AND ')}`, p);
 

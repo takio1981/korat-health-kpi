@@ -322,8 +322,8 @@ describe('KpiManageComponent', () => {
       component.filterKhdStatus = 'hostype';
       component.applyFilter();
       expect(component.filteredIndicators.map((i: any) => i.id)).toEqual([2]);
-      expect(component.localTypesText(component.indicators[0])).toBe('R9');
-      expect(component.khdTypesText(component.getKhdData(component.indicators[0]))).toBe('MOPH, SSJ');
+      expect(component.localTypesText(component.indicators[0])).toBe('เขตฯ');
+      expect(component.khdTypesText(component.getKhdData(component.indicators[0]))).toBe('กระทรวง, สสจ.');
       expect(component.localHostypeText(component.indicators[1])).toBe('รพ.ชุมชน (07)');
       expect(component.khdHostypeText(component.getKhdData(component.indicators[1]))).toBe('รพ.ศูนย์ (05), รพ.ชุมชน (07)');
     });

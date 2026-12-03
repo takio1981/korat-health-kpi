@@ -10,6 +10,7 @@ import { BehaviorSubject, Subscription, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { AuthService } from '../services/auth';
 import { normalizeQuarterMode } from './kpi-formula';
+import { ITYPES } from './indicator-types';
 
 export interface IndicatorBadge { key: string; label: string; title: string; color: string; icon?: string; }
 
@@ -26,12 +27,8 @@ const flag = (v: any) => v !== null && v !== undefined && String(v).trim() !== '
 export function indicatorBadges(ind: any, hostypeName: (code: string) => string = c => c, opts: { formula?: boolean } = {}): IndicatorBadge[] {
   if (!ind) return [];
   const out: IndicatorBadge[] = [];
-  // ประเภทตัวชี้วัด
-  const types: [string, string, string, string][] = [
-    ['r9', 'R9', 'bg-blue-100 text-blue-700', 'R9 เขต 9'], ['moph', 'MOPH', 'bg-red-100 text-red-700', 'MOPH กระทรวง'],
-    ['ssj', 'SSJ', 'bg-green-100 text-green-700', 'SSJ สสจ.'], ['rmw', 'RMW', 'bg-yellow-100 text-yellow-700', 'RMW ผู้ว่าฯ'],
-    ['other', 'อื่นๆ', 'bg-gray-100 text-gray-700', 'อื่น ๆ'],
-  ];
+  // ประเภทตัวชี้วัด — ชุดเดียวกับ shared/indicator-types.ts (3 ธ.ค. 2569 ตรงกับ KHD)
+  const types: [string, string, string, string][] = ITYPES.filter(t => t.key !== 'none').map(t => [t.key, t.short, t.badge.replace(/ border-\S+/, ''), t.label]);
   for (const [k, label, color, title] of types) if (flag(ind[k])) out.push({ key: 'type-' + k, label, color, title: 'ประเภทตัวชี้วัด: ' + title });
   // ตัวชี้วัดของ (ประเภทหน่วยบริการที่ต้องรายงาน)
   if (ind.evaluation_mode === 'all_required') {

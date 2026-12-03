@@ -1,11 +1,13 @@
 // เทียบ/ปรับ "ประเภทตัวชี้วัด" และ "ประเภทหน่วยบริการ" กับ KHD (9 พ.ย. 2569) — ฟังก์ชันล้วน ไม่แตะฐานข้อมูล
-// ประเภทตัวชี้วัด = r9 / moph / ssj / rmw / other (KHD reports + override รายปีงบใน report_fiscal_year_config: r9, moph, ssj, rmw)
+// ประเภทตัวชี้วัด = moph / ceo_policy / inspection_kpi / rmw / r9 / ssj (3 ธ.ค. 2569 ผู้ใช้สั่ง — ชุดเดียวกับ KHD report_fiscal_year_config; ตัด other ออก)
+// ค่าปีงบใน report_fiscal_year_config มาก่อน แล้วจึงค่าใน reports
 // ประเภทหน่วยบริการ = evaluation_mode ('all_required' ทุกประเภท | 'any_one' เฉพาะประเภทใน required_off_types) — ความหมายเดียวกับ indicatorTypeSetting()
 const { normalizeOffTypes, normalizeEvalMode } = require('./indicator-fields');
 
-const TYPE_KEYS = ['r9', 'moph', 'ssj', 'rmw', 'other'];
-const TYPE_LABEL = { r9: 'R9', moph: 'MOPH', ssj: 'SSJ', rmw: 'RMW', other: 'อื่นๆ' };
-const FY_TYPE_KEYS = ['r9', 'moph', 'ssj', 'rmw']; // คอลัมน์ที่ report_fiscal_year_config override ได้
+const { ITYPE_KEYS, ITYPE_LABELS } = require('./indicator-types');
+const TYPE_KEYS = ITYPE_KEYS;
+const TYPE_LABEL = Object.fromEntries(ITYPE_KEYS.map(k => [k, ITYPE_LABELS[k]]));
+const FY_TYPE_KEYS = ITYPE_KEYS; // ทุกประเภทอยู่ใน report_fiscal_year_config
 
 const flag = (v) => (v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '0') ? 0 : 1;
 

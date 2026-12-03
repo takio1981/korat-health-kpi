@@ -7,19 +7,23 @@
 require('./setup');
 const request = require('supertest');
 const { ensureTestUser, makeToken, cleanupTestUsers } = require('./helpers');
-const { parseItypes, itypeCond, addItypeFilter, itypesOf, ITYPE_ALL } = require('../services/indicator-types');
+const { parseItypes, itypeCond, addItypeFilter, itypesOf, ITYPE_ALL, ITYPE_LABELS } = require('../services/indicator-types');
 
 describe('services/indicator-types (unit)', () => {
     test('parseItypes: เฉพาะคีย์ที่รู้จัก เรียงตามลำดับมาตรฐาน ไม่ส่ง = null', () => {
         expect(parseItypes(undefined)).toBeNull();
         expect(parseItypes('')).toBeNull();
-        expect(parseItypes('moph, R9 ,x;drop')).toEqual(['r9', 'moph']);
+        expect(parseItypes('moph, R9 ,x;drop')).toEqual(['moph', 'r9']);   // ลำดับมาตรฐาน = ลำดับที่ผู้ใช้สั่ง (3 ธ.ค. 2569)
+        expect(parseItypes('other')).toEqual([]);   // อื่น ๆ ไม่ใช่ตัวเลือกแล้ว
         expect(parseItypes('zzz')).toEqual([]);
-        expect(ITYPE_ALL).toEqual(['r9', 'moph', 'ssj', 'rmw', 'other', 'none']);
+        expect(ITYPE_ALL).toEqual(['moph', 'ceo_policy', 'inspection_kpi', 'rmw', 'r9', 'ssj', 'none']);
+        expect(ITYPE_LABELS).toMatchObject({ moph: 'กระทรวง', ceo_policy: 'ผู้ว่าฯ', inspection_kpi: 'ตรวจราชการ', rmw: 'รมว.', r9: 'เขตฯ', ssj: 'สสจ.' });
     });
     test('itypeCond: คอลัมน์จากรายการคงที่เท่านั้น / none = ไม่มีธงใดเลย', () => {
         expect(itypeCond('r9', 'i')).toBe('COALESCE(i.`r9`, 0) = 1');
-        expect(itypeCond('none', 'x')).toContain('COALESCE(x.`other`, 0) <> 1');
+        expect(itypeCond('none', 'x')).toContain('COALESCE(x.`inspection_kpi`, 0) <> 1');
+        expect(itypeCond('none', 'x')).not.toContain('other');
+        expect(itypeCond('ceo_policy', 'i')).toBe('COALESCE(i.`ceo_policy`, 0) = 1');
         expect(() => itypeCond('r9; DROP TABLE x', 'i')).toThrow();
     });
     test('addItypeFilter: ไม่ส่ง = ไม่กรอง, คีย์ไม่รู้จักทั้งหมด = 1 = 0, หลายประเภท = OR', () => {
@@ -30,7 +34,8 @@ describe('services/indicator-types (unit)', () => {
         expect(c[0]).toContain(' OR ');
     });
     test('itypesOf', () => {
-        expect(itypesOf({ r9: 1, moph: '1', ssj: 0 })).toEqual(['r9', 'moph']);
+        expect(itypesOf({ r9: 1, moph: '1', ssj: 0, inspection_kpi: 1 })).toEqual(['moph', 'inspection_kpi', 'r9']);
+        expect(itypesOf({ other: 1 })).toEqual(['none']);
         expect(itypesOf({})).toEqual(['none']);
     });
 });
@@ -84,19 +89,20 @@ describe('รายงานสถิติแยกประเภทตัว�
 
     const chart = (qs = '') => request(app).get(api(`/report/chart-stats?year_bh=${YEAR}${qs}`)).set('Authorization', `Bearer ${saToken}`);
 
-    test('by_itype ครบ 5 ประเภทหลัก (+ ไม่ระบุประเภทเมื่อมีข้อมูล) และนับตัวชี้วัดหลายประเภทในทุกประเภท', async () => {
+    test('by_itype ครบ 6 ประเภทหลัก (+ ไม่ระบุประเภทเมื่อมีข้อมูล) และนับตัวชี้วัดหลายประเภทในทุกประเภท', async () => {
         const res = await chart();
         expect(res.status).toBe(200);
         const by = Object.fromEntries(res.body.by_itype.map(r => [r.gkey, r]));
-        expect(Object.keys(by)).toEqual(['r9', 'moph', 'ssj', 'rmw', 'other', 'none']);
-        expect(by.r9).toMatchObject({ gname: 'R9 เขต 9', pairs: 2, with_target: 2, passed: 1, achievement_pct: 50, indicator_count: 1 });
+        expect(Object.keys(by)).toEqual(['moph', 'ceo_policy', 'inspection_kpi', 'rmw', 'r9', 'ssj', 'none']);
+        expect(by.r9).toMatchObject({ gname: 'เขตฯ', pairs: 2, with_target: 2, passed: 1, achievement_pct: 50, indicator_count: 1 });
         expect(by.moph).toMatchObject({ pairs: 2, passed: 1 });
         expect(by.ssj).toMatchObject({ pairs: 1, passed: 1, achievement_pct: 100 });
         expect(by.rmw).toMatchObject({ pairs: 0, with_target: 0 });
-        expect(by.other.pairs).toBe(0);
+        expect(by.ceo_policy).toMatchObject({ gname: 'ผู้ว่าฯ', pairs: 0 });
+        expect(by.inspection_kpi).toMatchObject({ gname: 'ตรวจราชการ', pairs: 0 });
         expect(by.none).toMatchObject({ pairs: 1, passed: 0 });
         expect(by.r9.months).toHaveLength(12);
-        expect(res.body.options.itypes.map(o => o.id)).toEqual(['r9', 'moph', 'ssj', 'rmw', 'other', 'none']);
+        expect(res.body.options.itypes.map(o => o.id)).toEqual(['moph', 'ceo_policy', 'inspection_kpi', 'rmw', 'r9', 'ssj', 'none']);
         // ตัวชี้วัดรายตัวมีธงประเภท
         const row = res.body.by_indicator.find(r => Number(r.gkey) === indR9Moph);
         expect(Number(row.r9)).toBe(1); expect(Number(row.moph)).toBe(1); expect(Number(row.ssj)).toBe(0);

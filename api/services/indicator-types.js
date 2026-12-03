@@ -3,9 +3,11 @@
  * ธงในตาราง kpi_indicators: r9, moph, ssj, rmw, other (TINYINT) — ตัวชี้วัดหนึ่งตัวอยู่ได้หลายประเภท, ไม่มีธงใดเลย = "ไม่ระบุประเภท" (none)
  * พารามิเตอร์ itype = คีย์คั่นด้วยจุลภาค (เลือกหลายประเภท = อยู่ในประเภทใดก็ได้) — คีย์ที่ไม่รู้จักทั้งหมด = ไม่มีข้อมูล (1 = 0)
  */
-const ITYPE_KEYS = ['r9', 'moph', 'ssj', 'rmw', 'other'];
+// 3 ธ.ค. 2569 (ผู้ใช้สั่ง): ให้ตรงกับ KHD report_fiscal_year_config — moph=กระทรวง, ceo_policy=ผู้ว่าฯ, inspection_kpi=ตรวจราชการ, rmw=รมว., r9=เขตฯ, ssj=สสจ.
+// ตัด "อื่น ๆ" (other — KHD ไม่มี) ออกจากตัวเลือก (คอลัมน์ในฐานคงไว้ ไม่ลบข้อมูล) | yut ของ KHD ไม่ใช่ประเภท (ยุทธศาสตร์ = main_yut)
+const ITYPE_KEYS = ['moph', 'ceo_policy', 'inspection_kpi', 'rmw', 'r9', 'ssj'];
 const ITYPE_ALL = [...ITYPE_KEYS, 'none'];
-const ITYPE_LABELS = { r9: 'R9 เขต 9', moph: 'MOPH กระทรวง', ssj: 'SSJ สสจ.', rmw: 'RMW ผู้ว่าฯ', other: 'อื่น ๆ', none: 'ไม่ระบุประเภท' };
+const ITYPE_LABELS = { moph: 'กระทรวง', ceo_policy: 'ผู้ว่าฯ', inspection_kpi: 'ตรวจราชการ', rmw: 'รมว.', r9: 'เขตฯ', ssj: 'สสจ.', none: 'ไม่ระบุประเภท' };
 
 /** เงื่อนไข SQL ของประเภท (ชื่อคอลัมน์มาจากรายการคงที่เท่านั้น — ไม่มีค่าจากผู้ใช้ใน SQL) */
 function itypeCond(key, alias = 'i') {
@@ -33,7 +35,7 @@ function addItypeFilter(clauses, col, value, yearExpr) {
         : `${col} IN (SELECT ki.id FROM kpi_indicators ki WHERE ${conds})`);
 }
 
-/** ประเภทของตัวชี้วัดจากแถวที่มีธง r9..other → ['r9', 'moph'] หรือ ['none'] */
+/** ประเภทของตัวชี้วัดจากแถวที่มีธง (ITYPE_KEYS) → ['moph', 'r9'] หรือ ['none'] */
 function itypesOf(row) {
     const ks = ITYPE_KEYS.filter(k => Number(row?.[k]) === 1);
     return ks.length ? ks : ['none'];

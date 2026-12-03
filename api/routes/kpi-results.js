@@ -153,7 +153,7 @@ apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
                 MIN(i.khd_report_id) AS khd_report_id,
                 MIN(i.item_no) AS item_no,
                 MIN(i.sub_rollup_mode) AS sub_rollup_mode,
-                MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.other) AS other,
+                MAX(i.r9) AS r9, MAX(i.moph) AS moph, MAX(i.ssj) AS ssj, MAX(i.rmw) AS rmw, MAX(i.other) AS other, MAX(i.ceo_policy) AS ceo_policy, MAX(i.inspection_kpi) AS inspection_kpi,
                 MIN(i.evaluation_mode) AS evaluation_mode,
                 MIN(i.required_off_types) AS required_off_types,
                 MAX(i.is_cumulative) AS is_cumulative,
