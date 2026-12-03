@@ -1929,12 +1929,10 @@ apiRouter.post('/register', loginIpLimiter, loginLimiter, async (req, res) => {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบทุกช่อง' });
         }
 
-        // ตรวจสอบ username ขั้นต่ำ 6 ตัวอักษร + เฉพาะ a-z, A-Z, 0-9, อักขระพิเศษ
-        if (username.length < 6) {
+        // ตรวจสอบ username: บังคับเฉพาะขั้นต่ำ 6 ตัวอักษร (3 ธ.ค. 2569 — ผู้ใช้สั่งลดการตรวจสอบ: ไม่จำกัดชนิดอักขระแล้ว)
+        // ต้องเป็นข้อความเท่านั้น (เดิมค่าที่ไม่ใช่ข้อความถูกปฏิเสธโดยบังเอิญจากการตรวจชนิดอักขระ)
+        if (typeof username !== 'string' || username.length < 6) {
             return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้งานต้องมีอย่างน้อย 6 ตัวอักษร' });
-        }
-        if (!/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]+$/.test(username)) {
-            return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้งานต้องเป็น a-z, A-Z, 0-9 หรืออักขระพิเศษเท่านั้น' });
         }
 
         // ตรวจสอบ email (ถ้ากรอก)
@@ -1987,12 +1985,14 @@ apiRouter.post('/register', loginIpLimiter, loginLimiter, async (req, res) => {
         const allowedRoles = ['user_hos', 'user_sso', 'user_cup', 'user_ssj', 'admin_hos', 'admin_sso', 'admin_cup', 'admin_ssj'];
         const finalRole = allowedRoles.includes(reqRole) ? reqRole : 'user_hos';
 
-        // ตรวจสอบ password: บังคับเฉพาะขั้นต่ำ 6 ตัวอักษร (3 ธ.ค. 2569 — ผู้ใช้สั่งลดการตรวจสอบ: ไม่บังคับพิมพ์เล็ก/พิมพ์ใหญ่/ตัวเลข/อักขระพิเศษแล้ว)
-        // ต้องเป็นข้อความเท่านั้น (เดิมค่าที่ไม่ใช่ข้อความถูกปฏิเสธโดยบังเอิญจากกฎพิมพ์เล็ก/ใหญ่ — ถ้าหลุดไปถึง bcrypt จะได้ 500)
-        if (typeof password !== 'string' || password.length < 6) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
-        // ยังจำกัดชนิดอักขระที่ใช้ได้ (กันพิมพ์ด้วยแป้นภาษาไทย/ใส่ช่องว่างโดยไม่ตั้งใจ แล้วเข้าสู่ระบบด้วยรหัสเดิมไม่ได้)
+        // ตรวจสอบ password ขั้นต่ำ 6 ตัวอักษร + ครบทุกประเภท
+        if (password.length < 6) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
+        if (!/[a-z]/.test(password)) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีตัวอักษรพิมพ์เล็ก (a-z) อย่างน้อย 1 ตัว' });
+        if (!/[A-Z]/.test(password)) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีตัวอักษรพิมพ์ใหญ่ (A-Z) อย่างน้อย 1 ตัว' });
+        if (!/[0-9]/.test(password)) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีตัวเลข (0-9) อย่างน้อย 1 ตัว' });
+        if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password)) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอักขระพิเศษอย่างน้อย 1 ตัว' });
         if (!/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]+$/.test(password)) {
-            return res.status(400).json({ success: false, message: 'รหัสผ่านใช้ได้เฉพาะ a-z, A-Z, 0-9 และอักขระพิเศษ (ไม่รองรับภาษาไทยและช่องว่าง)' });
+            return res.status(400).json({ success: false, message: 'รหัสผ่านมีอักขระที่ไม่อนุญาต' });
         }
 
         // ตรวจสอบเบอร์โทร 10 หลัก

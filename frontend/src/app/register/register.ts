@@ -383,10 +383,8 @@ export class RegisterComponent implements OnInit, OnDestroy {
   // === Username validation ===
   validateUsername(name: string): string | null {
     if (!name) return null;
+    // 3 ธ.ค. 2569 — ผู้ใช้สั่งลดการตรวจสอบ: บังคับเฉพาะขั้นต่ำ 6 ตัวอักษร (ไม่จำกัดชนิดอักขระ) — ต้องตรงกับ POST /register ใน api/routes/auth.js
     if (name.length < 6) return 'ชื่อผู้ใช้งานต้องมีอย่างน้อย 6 ตัวอักษร';
-    if (!/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]+$/.test(name)) {
-      return 'ชื่อผู้ใช้งานต้องเป็น a-z, A-Z, 0-9 หรืออักขระพิเศษเท่านั้น';
-    }
     return null;
   }
 
@@ -407,13 +405,15 @@ export class RegisterComponent implements OnInit, OnDestroy {
   }
 
   // === Password validation ===
-  // 3 ธ.ค. 2569 — ผู้ใช้สั่งลดการตรวจสอบ: บังคับเฉพาะขั้นต่ำ 6 ตัวอักษร (ไม่บังคับพิมพ์เล็ก/พิมพ์ใหญ่/ตัวเลข/อักขระพิเศษ)
-  // ต้องตรงกับ POST /register ใน api/routes/auth.js — แถบความแข็งแรง (getPasswordStrength) เป็นคำแนะนำเท่านั้น ไม่ขวางการสมัคร
   validatePassword(pw: string): string | null {
     if (!pw) return null;
     if (pw.length < 6) return 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
+    if (!/[a-z]/.test(pw)) return 'รหัสผ่านต้องมีตัวอักษรพิมพ์เล็ก (a-z) อย่างน้อย 1 ตัว';
+    if (!/[A-Z]/.test(pw)) return 'รหัสผ่านต้องมีตัวอักษรพิมพ์ใหญ่ (A-Z) อย่างน้อย 1 ตัว';
+    if (!/[0-9]/.test(pw)) return 'รหัสผ่านต้องมีตัวเลข (0-9) อย่างน้อย 1 ตัว';
+    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(pw)) return 'รหัสผ่านต้องมีอักขระพิเศษอย่างน้อย 1 ตัว';
     if (!/^[a-zA-Z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]+$/.test(pw)) {
-      return 'รหัสผ่านใช้ได้เฉพาะ a-z, A-Z, 0-9 และอักขระพิเศษ (ไม่รองรับภาษาไทยและช่องว่าง)';
+      return 'รหัสผ่านมีอักขระที่ไม่อนุญาต';
     }
     return null;
   }
@@ -427,9 +427,7 @@ export class RegisterComponent implements OnInit, OnDestroy {
     if (/[0-9]/.test(pw)) score++;
     if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(pw)) score++;
     if (pw.length >= 10) score++;
-    // แถบนี้เป็นคำแนะนำเท่านั้น (3 ธ.ค. 2569) — บังคับแค่ 6 ตัว: สั้นกว่านั้นสมัครไม่ได้ ส่วน 6 ตัวขึ้นไปที่ไม่ผสมชนิดสมัครได้ (ป้ายต้องไม่ดูเหมือนถูกปฏิเสธ)
-    if (pw.length < 6) return { level: Math.min(score, 2), text: 'สั้นเกินไป', color: 'bg-red-500' };
-    if (score <= 2) return { level: score, text: 'อ่อน (ใช้ได้)', color: 'bg-red-500' };
+    if (score <= 2) return { level: score, text: 'อ่อน', color: 'bg-red-500' };
     if (score <= 4) return { level: score, text: 'ปานกลาง', color: 'bg-yellow-500' };
     return { level: score, text: 'แข็งแรง', color: 'bg-green-500' };
   }

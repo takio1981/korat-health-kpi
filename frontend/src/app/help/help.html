@@ -193,8 +193,8 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
-              <tr><td class="px-3 py-2 font-bold">1</td><td class="px-3 py-2">ชื่อผู้ใช้งาน (Username)</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">ขั้นต่ำ 6 ตัว ใช้ a-z A-Z 0-9 อักขระพิเศษได้ (ไม่บังคับต้องมีครบทุกชนิด)</td></tr>
-              <tr class="bg-gray-50"><td class="px-3 py-2 font-bold">2</td><td class="px-3 py-2">รหัสผ่าน</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">ขั้นต่ำ 6 ตัว ไม่บังคับพิมพ์เล็ก/พิมพ์ใหญ่/ตัวเลข/อักขระพิเศษ (ใช้ a-z A-Z 0-9 อักขระพิเศษได้ — ไม่รองรับภาษาไทยและช่องว่าง)</td></tr>
+              <tr><td class="px-3 py-2 font-bold">1</td><td class="px-3 py-2">ชื่อผู้ใช้งาน (Username)</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">ขั้นต่ำ 6 ตัว (ไม่จำกัดชนิดอักขระ)</td></tr>
+              <tr class="bg-gray-50"><td class="px-3 py-2 font-bold">2</td><td class="px-3 py-2">รหัสผ่าน</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">ขั้นต่ำ 6 ตัว + ต้องมี a-z, A-Z, 0-9, อักขระพิเศษ ครบ</td></tr>
               <tr><td class="px-3 py-2 font-bold">3</td><td class="px-3 py-2">ยืนยันรหัสผ่าน</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">ต้องตรงกับรหัสผ่าน</td></tr>
               <tr class="bg-gray-50"><td class="px-3 py-2 font-bold">4</td><td class="px-3 py-2">ชื่อ-นามสกุล</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">—</td></tr>
               <tr><td class="px-3 py-2 font-bold">5</td><td class="px-3 py-2">อำเภอ + หน่วยบริการ</td><td class="px-3 py-2 text-center text-green-600 font-bold">*</td><td class="px-3 py-2 text-xs text-gray-500">เลือกอำเภอแล้วเลือกหน่วยบริการ</td></tr>
@@ -211,11 +211,11 @@
         <div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-4">
           <h4 class="font-bold text-amber-800 text-sm mb-2"><i class="fas fa-lock mr-2"></i>ระบบตรวจความแข็งแรงรหัสผ่าน</h4>
           <div class="flex items-center gap-3 text-xs">
-            <span class="flex items-center gap-1"><span class="w-8 h-2 rounded-full bg-red-500 inline-block"></span> สั้นเกินไป (ยังไม่ครบ 6 ตัว) / อ่อน (ใช้ได้)</span>
+            <span class="flex items-center gap-1"><span class="w-8 h-2 rounded-full bg-red-500 inline-block"></span> อ่อน</span>
             <span class="flex items-center gap-1"><span class="w-8 h-2 rounded-full bg-yellow-500 inline-block"></span> ปานกลาง</span>
             <span class="flex items-center gap-1"><span class="w-8 h-2 rounded-full bg-green-500 inline-block"></span> แข็งแรง</span>
           </div>
-          <p class="text-xs text-amber-700 mt-2">ขณะพิมพ์รหัสผ่าน ระบบจะแสดงแถบสีบอกความแข็งแรง และเครื่องหมายว่าครบ 6 ตัวแล้วหรือยัง — แถบสีเป็นคำแนะนำเท่านั้น ไม่ขวางการสมัคร (ผสมพิมพ์เล็ก พิมพ์ใหญ่ ตัวเลข อักขระพิเศษ ช่วยให้แข็งแรงขึ้น แต่ไม่บังคับ)</p>
+          <p class="text-xs text-amber-700 mt-2">ขณะพิมพ์รหัสผ่าน ระบบจะแสดง checklist ว่าครบเงื่อนไขหรือยัง พร้อมแถบสีแสดงความแข็งแรง</p>
         </div>
 
         <!-- Rejection note -->

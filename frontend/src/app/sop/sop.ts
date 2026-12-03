@@ -255,7 +255,7 @@ const SYSTEMS: SopSystem[] = [
     {f:'n6',t:'ok',x:'top',n:'bottom',v:'hv'},
     {f:'n7',t:'e1',x:'top',n:'bottom',v:'hv'},
   ],
-  notes:['admin_ssj สร้าง user → รอ super_admin อนุมัติ | super_admin สร้างเอง → อนุมัติทันที','CID (เลขบัตร 13 หลัก) ห้ามเก็บ plain text → SHA-256 hash เท่านั้น','ตรวจข้อมูลที่ POST /register (3 ธ.ค. 2569): ชื่อผู้ใช้และรหัสผ่านบังคับเฉพาะขั้นต่ำ 6 ตัวอักษร (ไม่บังคับพิมพ์เล็ก/พิมพ์ใหญ่/ตัวเลข/อักขระพิเศษ) + จำกัดชนิดอักขระ a-z A-Z 0-9 อักขระพิเศษ (ไม่รองรับภาษาไทย/ช่องว่าง) — หน้าจอ register.ts validatePassword/validateUsername กติกาเดียวกับ API | แถบความแข็งแรงเป็นคำแนะนำ ไม่ขวางการสมัคร | หน้าเปลี่ยนรหัสผ่านหลังรีเซ็ต (login.ts) และหน้าจัดการผู้ใช้ (user-management.ts) ยังบังคับครบทุกชนิดตามเดิม'],
+  notes:['admin_ssj สร้าง user → รอ super_admin อนุมัติ | super_admin สร้างเอง → อนุมัติทันที','CID (เลขบัตร 13 หลัก) ห้ามเก็บ plain text → SHA-256 hash เท่านั้น','ตรวจข้อมูลที่ POST /register (3 ธ.ค. 2569): ชื่อผู้ใช้บังคับเฉพาะขั้นต่ำ 6 ตัวอักษร ไม่จำกัดชนิดอักขระ | รหัสผ่านยังบังคับเดิม คือ ≥ 6 ตัว และต้องมีพิมพ์เล็ก พิมพ์ใหญ่ ตัวเลข อักขระพิเศษครบ — หน้าจอ register.ts validateUsername/validatePassword กติกาเดียวกับ API'],
 },{
   id:'dash', icon:'📊', title:'ระบบบันทึกผลงาน KPI', sub:'Dashboard — Data Entry',
   desc:'บันทึกผลงาน 4 รูปแบบ (ตรง / Form / หน้าต่างข้อย่อย / ขยายแถวหลายระดับ) + Approval Workflow | Focus Mode ซ่อน sidebar อัตโนมัติ',
