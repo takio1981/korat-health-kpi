@@ -60,6 +60,8 @@ export class HelpComponent {
   private static readonly ADMIN_CENTRAL = ['super_admin','admin_ssj'];                                     // ตรงกับ isAdmin ใน layout.ts
   private static readonly ANY_ADMIN = ['super_admin','admin_ssj','admin_cup','admin_hos','admin_sso'];     // ตรงกับ isAnyAdmin ใน layout.ts
   private static readonly SUPER_ONLY = ['super_admin'];
+  // ผู้ใช้งานออนไลน์ (7 ธ.ค. 2569): ระบบจริงเปิดหน้านี้ให้ผู้ดูแลระดับพื้นที่ด้วย (เห็นเฉพาะขอบเขตตน) — วิดีโอคู่มือถ่ายครบ 4 สิทธิ์
+  private static readonly ONLINE_USERS = ['super_admin','admin_hos','admin_sso','admin_cup'];
 
   // section.roles: 'all' = แสดงทุกคน (รวม public), array = แสดงเฉพาะ role ที่ระบุ
   // ลำดับ + roles gate ต้องตรงกับเมนู sidebar จริงใน layout.html เสมอ (isAdmin/isAnyAdmin/isSuperAdmin)
@@ -77,7 +79,7 @@ export class HelpComponent {
     { id: 'roles',          icon: 'fa-shield-alt',       label: '11. สิทธิ์การใช้งาน',                roles: 'all' },
     { id: 'audit-logs',     icon: 'fa-history',          label: '12. ประวัติการใช้งาน',               roles: HelpComponent.SUPER_ONLY },
     { id: 'kpi-manager',    icon: 'fa-layer-group',      label: '13. จัดการข้อมูล KPI',               roles: HelpComponent.SUPER_ONLY },
-    { id: 'online-users',   icon: 'fa-users',            label: '14. ผู้ใช้งานออนไลน์',               roles: HelpComponent.SUPER_ONLY },
+    { id: 'online-users',   icon: 'fa-users',            label: '14. ผู้ใช้งานออนไลน์',               roles: HelpComponent.ONLINE_USERS },
     { id: 'kpi-setup',      icon: 'fa-plus-circle',      label: '15. KPI ปีงบประมาณใหม่',             roles: HelpComponent.SUPER_ONLY },
     { id: 'backup',         icon: 'fa-database',         label: '16. สำรอง & กู้คืนข้อมูล',           roles: HelpComponent.SUPER_ONLY },
     { id: 'audit-digest',   icon: 'fa-bullhorn',         label: '17. แจ้งเตือนการบันทึก KPI',         roles: HelpComponent.SUPER_ONLY },

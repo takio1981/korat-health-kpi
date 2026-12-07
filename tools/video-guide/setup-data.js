@@ -69,6 +69,9 @@ async function up(c) {
     for (let i = 0; i < rows.length; i += 500) {
         await c.query('INSERT INTO kpi_results (indicator_id, year_bh, hospcode, month_bh, target_value, actual_value, status, is_locked, user_id) VALUES ?', [rows.slice(i, i + 500)]);
     }
+    // ประเภทตัวชี้วัดตาม KHD (3 ธ.ค. 2569) — ให้วิดีโอ/ภาพหน้าจอเห็นป้าย ผู้ว่าฯ และ ตรวจราชการ (ผู้ใช้อนุมัติ 7 ธ.ค. 2569; ฐานทดสอบเท่านั้น)
+    await c.query('UPDATE kpi_indicators SET ceo_policy = 1 WHERE id = ?', [INDICATORS[1]]).catch(e => console.warn('ceo_policy:', e.message));
+    await c.query('UPDATE kpi_indicators SET inspection_kpi = 1 WHERE id = ?', [INDICATORS[2]]).catch(e => console.warn('inspection_kpi:', e.message));
     // แจ้งเตือน + กระทู้ตัวอย่าง
     await c.query("DELETE FROM notifications WHERE title LIKE '[ตัวอย่าง]%'");
     for (const [role, id] of Object.entries(ids)) {
