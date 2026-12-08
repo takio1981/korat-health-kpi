@@ -103,10 +103,115 @@ describe('ยื่นคำขอ → ผู้อนุมัติ', () => {
     });
 
     test('ชนิดคำขอที่ไม่รู้จัก/ข้อมูลไม่ครบ = ไม่ส่งและไม่โยนข้อผิดพลาด', async () => {
-        await expect(rn.notifyRequestSubmitted({ kind: 'role_change', requester: requester() })).resolves.toEqual({ central: false, personal: 0 });
+        await expect(rn.notifyRequestSubmitted({ kind: 'bogus', requester: requester() })).resolves.toEqual({ central: false, personal: 0 });
+        await expect(rn.notifyRequestDecided({ kind: 'bogus', requester: requester(), approved: true })).resolves.toEqual({ line: false, email: false });
         await expect(rn.notifyRequestDecided({ kind: 'dept_add', requester: null })).resolves.toEqual({ line: false, email: false });
         expect(notify.notifyAdmins).not.toHaveBeenCalled();
         expect(notify.sendLineToUser).not.toHaveBeenCalled();
+    });
+});
+
+describe('คำขอเปลี่ยนสิทธิ์ (Role)', () => {
+    const target = () => ({ id: 501, username: 'u1', firstname: 'สมชาย', lastname: 'ใจดี', role: 'user_hos', hospcode: hos.hoscode, email: 'self@test.local' });
+    const filer = { id: 601, username: 'ahos1', firstname: 'สมหญิง', lastname: 'ดูแล', email: 'ahos@test.local' };
+
+    test('ขอเอง: ช่องทางกลาง + ส่วนตัวถึงผู้ดูแลที่ตัดสินได้ (ข้าม super_admin / ผู้ขอเอง) — ไม่มีแจ้งผู้ถูกยื่นแทน และข้อความล้วนกรองอักขระ', async () => {
+        const approvers = [
+            { id: 11, role: 'admin_ssj', email: 'ssj@test.local' },
+            { id: 12, role: 'super_admin', email: 'sa@test.local' },
+            { id: 13, role: 'admin_cup', email: null },            // ไม่มีอีเมล → LINE อย่างเดียว
+            { id: 501, role: 'admin_hos', email: 'self@test.local' },   // ตัวผู้ขอเอง
+        ];
+        const out = await rn.notifyRequestSubmitted({
+            kind: 'role_change', requester: target(), fromDept: 'กลุ่มงาน ก', reasons: 'ได้รับมอบหมายเป็นผู้ดูแล <รพ.> & อื่น ๆ',
+            role: { from: 'user_hos', to: 'admin_hos' }, personalApprovers: approvers,
+        });
+        expect(out).toEqual({ central: true, personal: 2 });
+        expect(notify.notifyAdmins).toHaveBeenCalledTimes(1);
+        const [subject, html, text, opts] = notify.notifyAdmins.mock.calls[0];
+        expect(subject).toContain('คำขอเปลี่ยนสิทธิ์การใช้งานรอการอนุมัติ');
+        expect(opts).toEqual({ telegram: true, email: true, line: true });
+        expect(text).toContain('🔑 ขอเปลี่ยนสิทธิ์: User รพ. → Admin รพ.');
+        expect(text).toContain('🏢 กลุ่มงาน: กลุ่มงาน ก');
+        expect(text).toContain('📝 เหตุผล: ได้รับมอบหมายเป็นผู้ดูแล ‹รพ.› ＆ อื่น ๆ');
+        expect(text).toContain(rn.plain(hos.hosname));
+        expect(text).toContain('ผู้ดูแลที่มีระดับสูงกว่าตามขอบเขต หรือผู้ดูแลระบบสูงสุด');
+        expect(text).toContain('https://apikorat.moph.go.th/khupskpi/users');
+        expect(text).not.toMatch(/[<>&]/);
+        expect(text).not.toContain('📋 สิทธิ์:');        // สิทธิ์ปัจจุบันอยู่ในบรรทัดเปลี่ยนสิทธิ์แล้ว ไม่แสดงซ้ำ
+        expect(text).not.toContain('ยื่นโดยผู้ดูแล');
+        expect(html).toContain('สิทธิ์ที่ขอ');
+        expect(html).toContain('Admin รพ.');
+        expect(html).toContain('&lt;รพ.&gt; &amp; อื่น ๆ');
+        expect(html).not.toContain('<รพ.>');
+        expect(notify.sendLineToUser.mock.calls.map(c => c[0])).toEqual([11, 13]);
+        expect(notify.sendLineToUser.mock.calls[0][1]).toBe(text);
+        expect(notify.sendMail).toHaveBeenCalledTimes(1);
+        expect(notify.sendMail).toHaveBeenCalledWith('ssj@test.local', subject, html);
+        expect(out.target).toBeUndefined();
+    });
+
+    test('ผู้ดูแลยื่นแทน: ข้อความมีผู้ยื่นแทน + ผู้ถูกยื่นแทนได้ LINE + อีเมล + ผู้ยื่นแทนไม่อยู่ในผู้อนุมัติส่วนตัว', async () => {
+        const out = await rn.notifyRequestSubmitted({
+            kind: 'role_change', requester: target(), fromDept: null, reasons: 'ย้ายไปปฏิบัติงานที่ สสจ.',
+            role: { from: 'user_hos', to: 'user_ssj' }, filedBy: filer,
+            personalApprovers: [{ id: 11, role: 'admin_ssj', email: 'ssj@test.local' }, { id: 601, role: 'admin_hos', email: 'ahos@test.local' }],
+        });
+        expect(out.central).toBe(true);
+        expect(out.personal).toBe(1);
+        expect(out.target).toEqual({ line: true, email: true });
+        const [, , text] = notify.notifyAdmins.mock.calls[0];
+        expect(text).toContain('🙋 ยื่นโดยผู้ดูแล: สมหญิง ดูแล (ahos1)');
+        expect(text).toContain('🔑 ขอเปลี่ยนสิทธิ์: User รพ. → User SSJ');
+        expect(text).toContain('🏢 กลุ่มงาน: ไม่ระบุ');
+        // LINE: ผู้อนุมัติ 11 ก่อน แล้วผู้ถูกยื่นแทน 501 — ผู้ยื่นแทน 601 ไม่ได้รับ
+        expect(notify.sendLineToUser.mock.calls.map(c => c[0])).toEqual([11, 501]);
+        const targetText = notify.sendLineToUser.mock.calls[1][1];
+        expect(targetText).toContain('มีการยื่นคำขอเปลี่ยนสิทธิ์ให้ท่าน');
+        expect(targetText).toContain('สมหญิง ดูแล (ahos1)');
+        expect(targetText).toContain('User รพ. → User SSJ');
+        expect(targetText).toContain('รอผู้ดูแลระดับสูงกว่าอนุมัติ');
+        expect(notify.sendMail).toHaveBeenCalledWith('ssj@test.local', expect.any(String), expect.any(String));
+        expect(notify.sendMail).toHaveBeenCalledWith('self@test.local', expect.stringContaining('ยื่นคำขอเปลี่ยนสิทธิ์ให้ท่าน'), expect.stringContaining('สมหญิง ดูแล (ahos1)'));
+        expect(notify.sendMail).not.toHaveBeenCalledWith('ahos@test.local', expect.anything(), expect.anything());
+    });
+
+    test('ตัดสินแล้ว (ยื่นแทน): ผู้ขอ + ผู้ยื่นแทนได้ LINE + อีเมล — อนุมัติบอกให้เข้าสู่ระบบใหม่', async () => {
+        const req = { id: 501, email: 'self@test.local', username: 'u1', firstname: 'สมชาย', lastname: 'ใจดี' };
+        const out = await rn.notifyRequestDecided({ kind: 'role_change', requester: req, approved: true, role: { from: 'user_hos', to: 'admin_hos' }, filer });
+        expect(out).toEqual({ line: true, email: true, filer: { line: true, email: true } });
+        const calls = notify.sendLineToUser.mock.calls;
+        expect(calls.map(c => c[0])).toEqual([501, 601]);
+        expect(calls[0][1]).toContain('✅ คำขอเปลี่ยนสิทธิ์การใช้งานอนุมัติแล้ว');
+        expect(calls[0][1]).toContain('🔑 สิทธิ์: User รพ. → Admin รพ.');
+        expect(calls[0][1]).toContain('เข้าสู่ระบบใหม่');
+        expect(calls[1][1]).toContain('✅ คำขอเปลี่ยนสิทธิ์การใช้งานที่ท่านยื่นแทนอนุมัติแล้ว');
+        expect(calls[1][1]).toContain('สมชาย ใจดี (u1)');
+        expect(notify.sendMail).toHaveBeenCalledWith('self@test.local', expect.stringContaining('อนุมัติแล้ว'), expect.stringContaining('Admin รพ.'));
+        expect(notify.sendMail).toHaveBeenCalledWith('ahos@test.local', expect.stringContaining('ที่ท่านยื่นแทนอนุมัติแล้ว'), expect.stringContaining('สมชาย ใจดี'));
+    });
+
+    test('ไม่อนุมัติ (ขอเอง): ผู้ขอเท่านั้น ไม่มี key filer — เหตุผลกรอง < > ใน LINE และ escape ในอีเมล', async () => {
+        const req = { id: 501, email: 'self@test.local', username: 'u1', firstname: 'สมชาย', lastname: 'ใจดี' };
+        const out = await rn.notifyRequestDecided({ kind: 'role_change', requester: req, approved: false, role: { from: 'user_hos', to: 'admin_hos' }, note: 'ยังไม่ได้รับมอบหมาย <งาน>' });
+        expect(out).toEqual({ line: true, email: true });
+        expect(notify.sendLineToUser).toHaveBeenCalledTimes(1);
+        const text = notify.sendLineToUser.mock.calls[0][1];
+        expect(text).toContain('❌ คำขอเปลี่ยนสิทธิ์การใช้งานไม่อนุมัติ');
+        expect(text).toContain('เหตุผล: ยังไม่ได้รับมอบหมาย ‹งาน›');
+        expect(text).not.toMatch(/[<>]/);
+        const [, subject, html] = notify.sendMail.mock.calls[0];
+        expect(subject).toContain('ไม่อนุมัติ');
+        expect(html).toContain('ยังไม่ได้รับมอบหมาย &lt;งาน&gt;');
+    });
+
+    test('ผู้ยื่นแทนเป็นคนเดียวกับผู้ขอ = ไม่ส่งซ้ำ | ผู้ขอไม่ได้ผูก LINE = line:false แต่ยังส่งอีเมล', async () => {
+        const req = { id: 501, email: 'self@test.local', username: 'u1', firstname: 'สมชาย', lastname: 'ใจดี' };
+        notify.sendLineToUser.mockResolvedValueOnce(false);
+        const out = await rn.notifyRequestDecided({ kind: 'role_change', requester: req, approved: true, role: { from: 'user', to: 'user_hos' }, filer: { ...filer, id: 501 } });
+        expect(out).toEqual({ line: false, email: true });
+        expect(notify.sendLineToUser).toHaveBeenCalledTimes(1);
+        expect(notify.sendMail).toHaveBeenCalledTimes(1);
     });
 });
 

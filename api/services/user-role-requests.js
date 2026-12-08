@@ -10,6 +10,7 @@
 const db = require('../db');
 const { getDistrictId } = require('../core/access');
 const { ASSIGNABLE_ROLES } = require('./users');
+const { notifyRequestSubmitted, notifyRequestDecided } = require('./request-notify');   // E-mail / LINE / Telegram (8 ธ.ค. 2569)
 
 const ROLE_RANK = {
     user: 1, user_hos: 1, user_sso: 1, user_cup: 1, user_ssj: 1,
@@ -22,7 +23,9 @@ const rankOf = (r) => ROLE_RANK[r] || 0;
 const httpError = (status, code, message) => Object.assign(new Error(message), { status, code });
 
 async function loadUser(conn, id) {
-    const [[u]] = await conn.query('SELECT id, username, firstname, lastname, role, dept_id, hospcode, is_active FROM users WHERE id = ?', [id]);
+    const [[u]] = await conn.query(
+        `SELECT u.id, u.username, u.firstname, u.lastname, u.email, u.role, u.dept_id, u.hospcode, u.is_active, d.dept_name
+         FROM users u LEFT JOIN departments d ON d.id = u.dept_id WHERE u.id = ?`, [id]);
     return u || null;
 }
 
@@ -65,17 +68,17 @@ async function notify(userId, title, message, actorId) {
     await db.query("INSERT INTO notifications (user_id, type, title, message, created_by) VALUES (?, 'info', ?, ?, ?)", [userId, title, message, actorId || null]).catch(() => {});
 }
 
-/** ผู้ดูแลที่อนุมัติคำขอนี้ได้ (แจ้งเตือน) */
+/** ผู้ดูแลที่อนุมัติคำขอนี้ได้ (แจ้งเตือน) → [{ id, role, email }] */
 async function approversFor(target, toRole, requestedBy) {
     const [t] = await withDistid([target]);
     const [rows] = await db.query(
-        `SELECT id, role, dept_id, hospcode FROM users WHERE is_active = 1 AND role IN (?) AND id <> ?
+        `SELECT id, role, dept_id, hospcode, email FROM users WHERE is_active = 1 AND role IN (?) AND id <> ?
            AND (role = 'super_admin' OR (role = 'admin_ssj' AND dept_id <=> ?) OR (role IN ('admin_hos','admin_sso') AND hospcode = ?) OR role = 'admin_cup')`,
         [APPROVER_ROLES, target.id, target.dept_id, target.hospcode || '']);
     const cups = await withDistid(rows.filter(r => r.role === 'admin_cup'));
     const cupDist = new Map(cups.map(c => [c.id, c.distid]));
     return rows.filter(a => canDecideSync({ userId: a.id, role: a.role, deptId: a.dept_id, hospcode: a.hospcode }, t, toRole, { distid: cupDist.get(a.id) }, requestedBy))
-        .map(a => a.id);
+        .map(a => ({ id: a.id, role: a.role, email: a.email }));
 }
 
 /**
@@ -105,12 +108,15 @@ async function createRequest(actor, { userId, role, note }) {
         'INSERT INTO user_role_requests (user_id, from_role, to_role, status, request_note, requested_by) VALUES (?, ?, ?, ?, ?, ?)',
         [targetId, target.role, toRole, 'pending', n, actor.userId]);
     const approvers = await approversFor(target, toRole, actor.userId);
-    const by = self ? '' : ` (ยื่นโดยผู้ดูแล ${fullName(await loadUser(db, actor.userId))})`;
+    const filer = self ? null : await loadUser(db, actor.userId);
+    const by = self ? '' : ` (ยื่นโดยผู้ดูแล ${fullName(filer)})`;
     for (const a of approvers) {
-        await notify(a, 'คำขอเปลี่ยนสิทธิ์การใช้งาน',
+        await notify(a.id, 'คำขอเปลี่ยนสิทธิ์การใช้งาน',
             `${fullName(target)} ขอเปลี่ยนสิทธิ์จาก ${target.role} เป็น ${toRole}${by} — เหตุผล: ${n} (พิจารณาที่หน้าจัดการผู้ใช้งาน)`, actor.userId);
     }
     if (!self) await notify(targetId, 'มีการยื่นคำขอเปลี่ยนสิทธิ์ให้ท่าน', `ผู้ดูแลยื่นคำขอเปลี่ยนสิทธิ์ของท่านเป็น ${toRole} — รอผู้ดูแลระดับสูงกว่าอนุมัติ`, actor.userId);
+    // ช่องทางภายนอก (E-mail / LINE / Telegram) — ผู้รับเท่ากับแจ้งเตือนในระบบข้างบน + ช่องทางกลางของผู้ดูแล (ล้มเหลว = บันทึก log ไม่ทำให้การยื่นคำขอล้ม)
+    await notifyRequestSubmitted({ kind: 'role_change', requester: target, fromDept: target.dept_name, reasons: n, role: { from: target.role, to: toRole }, personalApprovers: approvers, filedBy: filer });
     return { id: ins.insertId, user_id: targetId, from_role: target.role, to_role: toRole, approvers: approvers.length };
 }
 
@@ -198,10 +204,13 @@ async function decideRequest(actor, id, approve, note) {
     await notify(r.user_id, approve ? 'อนุมัติการเปลี่ยนสิทธิ์แล้ว' : 'ไม่อนุมัติการเปลี่ยนสิทธิ์',
         approve ? `สิทธิ์การใช้งานของท่านเปลี่ยนจาก ${r.from_role} เป็น ${r.to_role} แล้ว — กรุณาเข้าสู่ระบบใหม่เพื่อใช้สิทธิ์ใหม่`
             : `คำขอเปลี่ยนสิทธิ์เป็น ${r.to_role} ไม่ได้รับอนุมัติ — เหตุผล: ${n}`, actor.userId);
-    if (Number(r.requested_by) !== Number(r.user_id)) {
+    const onBehalf = Number(r.requested_by) !== Number(r.user_id);
+    if (onBehalf) {
         await notify(r.requested_by, approve ? 'อนุมัติคำขอเปลี่ยนสิทธิ์ที่ท่านยื่นแทนแล้ว' : 'ไม่อนุมัติคำขอเปลี่ยนสิทธิ์ที่ท่านยื่นแทน',
             `${fullName(target)}: ${r.from_role} → ${r.to_role}${approve ? '' : ` — เหตุผล: ${n}`}`, actor.userId);
     }
+    // ช่องทางภายนอก (E-mail / LINE) — ผู้ขอ + ผู้ยื่นแทน (ถ้ามี) เท่ากับแจ้งเตือนในระบบข้างบน
+    await notifyRequestDecided({ kind: 'role_change', requester: target, approved: !!approve, role: { from: r.from_role, to: r.to_role }, note: n, filer: onBehalf ? await loadUser(db, r.requested_by) : null });
     return { user_id: Number(r.user_id), from_role: r.from_role, to_role: r.to_role, status: approve ? 'approved' : 'rejected' };
 }
 
