@@ -3,12 +3,19 @@
  *   - ผู้ใช้ทั่วไปขอกลุ่มงานเพิ่ม → ผู้ดูแล (super_admin / admin_ssj ของกลุ่มงานนั้น) อนุมัติ → เห็นและบันทึกผลงานตัวชี้วัดของกลุ่มงานนั้นได้ทันที
  *   - ผู้ดูแลกำหนดให้ได้ทันที: super_admin ทุกกลุ่มงาน, admin_ssj เฉพาะกลุ่มงานของตนเอง | ผู้ดูแลไม่ใช้กลุ่มงานเพิ่มเติม
  *   - ก่อนอนุมัติ/หลังเอาออก: ไม่เห็นและบันทึกไม่ได้ (กติกาเดิม)
+ *   - แจ้งเตือนช่องทางภายนอก (E-mail / LINE / Telegram — 8 ธ.ค. 2569): mock ที่ core/notify แล้วตรวจการเรียก — ไม่ส่งจริง
+ *     (ฐานทดสอบมีโทเคน LINE/Telegram/SMTP จริง) | เนื้อหาข้อความละเอียดอยู่ใน request-notify.test.js
  */
+jest.mock('../core/notify', () => {
+    const actual = jest.requireActual('../core/notify');
+    return { ...actual, sendLineToUser: jest.fn(async () => true), sendMail: jest.fn(), notifyAdmins: jest.fn(async () => {}), sendTelegramDirect: jest.fn(), sendLineMulticast: jest.fn() };
+});
 require('./setup');
 const request = require('supertest');
 const { ensureTestUser, makeToken, cleanupTestUsers } = require('./helpers');
 const { deptIdsOf, ROLE_MULTI_DEPT } = require('../core/access');
 const ud = require('../services/user-departments');
+const notify = require('../core/notify');
 
 const YEAR = '2504';
 const api = (p) => '/khupskpi/api' + p;
@@ -72,6 +79,8 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         await db.query('DELETE FROM departments WHERE id IN (?)', [[deptA, deptB, deptC]]);
     });
 
+    beforeEach(() => jest.clearAllMocks());
+
     const myDepts = async () => (await as(request(app).get(api('/departments')), tok.user)).body.data.map(d => Number(d.id)).sort();
     const visibleInds = async () => {
         const r = await as(request(app).get(api(`/kpi-results?year=${YEAR}`)), tok.user);
@@ -100,15 +109,36 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         expect((await post(tok.user, { dept_id: deptB, reasons: ['other'] })).body.code).toBe('NOTE_REQUIRED');
         const [[none]] = await db.query("SELECT COUNT(*) AS c FROM user_departments WHERE user_id = ?", [user.id]);
         expect(Number(none.c)).toBe(0);   // คำขอที่ไม่ผ่านการตรวจไม่สร้างแถว
+        expect(notify.notifyAdmins).not.toHaveBeenCalled();   // คำขอที่ไม่ผ่านการตรวจ = ไม่แจ้งช่องทางภายนอก
+        expect(notify.sendLineToUser).not.toHaveBeenCalled();
         const ok = await post(tok.user, { dept_id: deptB, reasons: ['indicator_owner', 'follow_up'], note: 'ดูแลตัวชี้วัด B' });
         expect(ok.status).toBe(200);
         expect(ok.body.data.status).toBe('pending');
+        // ช่องทางกลาง (Telegram/LINE กลุ่ม/อีเมลผู้ดูแล) 1 ครั้ง + ผู้ดูแล สสจ. ของกลุ่มงาน B แบบส่วนตัว (LINE + อีเมลของตน)
+        // — ไม่ส่งถึง admin_ssj ของกลุ่มงาน A / admin_hos / super_admin (ได้ทางช่องทางกลาง)
+        expect(notify.notifyAdmins).toHaveBeenCalledTimes(1);
+        const [subject, , text] = notify.notifyAdmins.mock.calls[0];
+        expect(subject).toContain('คำขอเพิ่มกลุ่มงานรอการอนุมัติ');
+        expect(text).toContain('ขอเพิ่ม: test_ud B (กลุ่มงานหลัก: test_ud A)');
+        expect(text).toContain(ud.DEPT_ADD_REASONS.find(r => r.code === 'indicator_owner').label);
+        expect(text).toContain(ud.DEPT_ADD_REASONS.find(r => r.code === 'follow_up').label);
+        expect(text).toContain('ดูแลตัวชี้วัด B');
+        const [[ssjB]] = await db.query("SELECT id FROM users WHERE username = 'test_ud_ssjB'");
+        expect(notify.sendLineToUser.mock.calls.map(c => c[0])).toEqual([ssjB.id]);
+        expect(notify.sendLineToUser.mock.calls[0][1]).toBe(text);
+        expect(notify.sendMail).toHaveBeenCalledTimes(1);
+        expect(notify.sendMail).toHaveBeenCalledWith('test_ud_ssjB@test.local', expect.stringContaining('คำขอเพิ่มกลุ่มงาน'), expect.stringContaining('test_ud B'));
         const dup = await post(tok.user, { dept_id: deptB, reasons: ['data_entry'] });
         expect(dup.status).toBe(409);
+        expect(notify.notifyAdmins).toHaveBeenCalledTimes(1);   // ขอซ้ำ (409) ไม่แจ้งซ้ำ
         // 3 ธ.ค. 2569: ผู้ดูแลทุกระดับขอได้ (เดิม 403) — super_admin ยังขอไม่ได้
         const adm = await post(tok.ahos, { dept_id: deptC, reasons: ['cover_duty'] });
         expect(adm.status).toBe(200);
+        expect(notify.notifyAdmins).toHaveBeenCalledTimes(2);
+        expect(notify.notifyAdmins.mock.calls[1][2]).toContain('ขอเพิ่ม: test_ud C (กลุ่มงานหลัก: test_ud A)');
+        expect(notify.sendLineToUser).toHaveBeenCalledTimes(1);   // กลุ่มงาน C ไม่มี admin_ssj → ไม่มีการส่งส่วนตัวเพิ่ม
         expect((await post(tok.sa, { dept_id: deptB, reasons: ['data_entry'] })).status).toBe(403);
+        expect(notify.notifyAdmins).toHaveBeenCalledTimes(2);   // super_admin ขอไม่ได้ = ไม่แจ้ง
         const [[n]] = await db.query("SELECT COUNT(*) AS c FROM notifications WHERE user_id = (SELECT id FROM users WHERE username = 'test_ud_ssjB') AND title = 'คำขอเพิ่มกลุ่มงาน'");
         expect(Number(n.c)).toBe(1);
         const mine = await as(request(app).get(api('/my-departments')), tok.user);
@@ -130,10 +160,21 @@ describe('API กลุ่มงานเพิ่มเติม', () => {
         expect(forbidden.status).toBe(403);
         const noNote = await as(request(app).post(api(`/user-dept-requests/${req.id}/reject`)), tok.ssjB).send({});
         expect(noNote.status).toBe(400);
+        // พิจารณาไม่ได้ (403) / ไม่อนุมัติโดยไม่มีเหตุผล (400) = ไม่แจ้งผู้ขอ
+        expect(notify.sendLineToUser).not.toHaveBeenCalled();
+        expect(notify.sendMail).not.toHaveBeenCalled();
         const ap = await as(request(app).post(api(`/user-dept-requests/${req.id}/approve`)), tok.ssjB);
         expect(ap.status).toBe(200);
+        // ผู้ขอได้ LINE ส่วนตัว + อีเมลของตนเอง แจ้งว่าอนุมัติแล้ว
+        expect(notify.sendLineToUser).toHaveBeenCalledTimes(1);
+        const [lineTo, lineText] = notify.sendLineToUser.mock.calls[0];
+        expect(lineTo).toBe(user.id);
+        expect(lineText).toContain('✅ คำขอเพิ่มกลุ่มงานอนุมัติแล้ว');
+        expect(lineText).toContain('test_ud B');
+        expect(notify.sendMail).toHaveBeenCalledWith('test_ud_user@test.local', expect.stringContaining('อนุมัติแล้ว'), expect.stringContaining('test_ud B'));
         const again = await as(request(app).post(api(`/user-dept-requests/${req.id}/approve`)), tok.ssjB);
         expect(again.status).toBe(409);
+        expect(notify.sendLineToUser).toHaveBeenCalledTimes(1);   // พิจารณาซ้ำ (409) ไม่แจ้งซ้ำ
     });
 
     test('อนุมัติแล้ว: เห็นกลุ่มงาน/ตัวชี้วัด B และบันทึกผลงานได้ทันที', async () => {

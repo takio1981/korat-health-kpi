@@ -8,6 +8,7 @@
  * ขอได้ครั้งละ 1 คำขอ (รออนุมัติ) | ผู้ตัดสิน = role === 'super_admin' เท่านั้น (ไม่ขยายผ่านสิทธิ์การเข้าถึงหน้า)
  */
 const db = require('../db');
+const { notifyRequestSubmitted, notifyRequestDecided } = require('./request-notify');   // E-mail / LINE / Telegram (8 ธ.ค. 2569)
 
 /** เหตุผลที่เลือกได้ (checkbox) — frontend ใช้รายการเดียวกันจาก GET /my-dept-change (ไม่ hardcode ซ้ำ) */
 const DEPT_CHANGE_REASONS = [
@@ -27,7 +28,7 @@ const fullName = (u) => u ? (`${u.firstname || ''} ${u.lastname || ''}`.trim() |
 
 async function loadUser(conn, id) {
     const [[u]] = await conn.query(
-        `SELECT u.id, u.username, u.firstname, u.lastname, u.role, u.dept_id, u.hospcode, u.is_active, d.dept_name
+        `SELECT u.id, u.username, u.firstname, u.lastname, u.email, u.role, u.dept_id, u.hospcode, u.is_active, d.dept_name
          FROM users u LEFT JOIN departments d ON d.id = u.dept_id WHERE u.id = ?`, [id]);
     return u || null;
 }
@@ -99,6 +100,8 @@ async function createRequest(actor, { toDeptId, reasons, note }) {
         await notify(a.id, 'คำขอเปลี่ยนกลุ่มงาน',
             `${fullName(me)} ขอเปลี่ยนกลุ่มงานจาก "${me.dept_name || 'ไม่ระบุ'}" เป็น "${dept.dept_name}" — เหตุผล: ${reasonsText(codes.join(','))}${n ? ` (${n})` : ''} (พิจารณาที่หน้าจัดการผู้ใช้งาน)`, me.id);
     }
+    // ช่องทางภายนอก (E-mail / LINE / Telegram) — ผู้อนุมัติ = super_admin → ช่องทางกลางของผู้ดูแล (ล้มเหลว = บันทึก log ไม่ทำให้การยื่นคำขอล้ม)
+    await notifyRequestSubmitted({ kind: 'dept_change', requester: me, fromDept: me.dept_name, toDept: dept.dept_name, reasons: reasonsText(codes.join(',')), note: n });
     return { id: ins.insertId, user_id: me.id, from_dept_id: me.dept_id, to_dept_id: to, to_dept_name: dept.dept_name, approvers: admins.length };
 }
 
@@ -160,6 +163,7 @@ async function decideRequest(actor, id, approve, note) {
     await notify(r.user_id, approve ? 'อนุมัติการเปลี่ยนกลุ่มงานแล้ว' : 'ไม่อนุมัติการเปลี่ยนกลุ่มงาน',
         approve ? `กลุ่มงานของท่านเปลี่ยนเป็น "${toName}" แล้ว — กรุณาเข้าสู่ระบบใหม่เพื่อใช้งานตามกลุ่มงานใหม่`
             : `คำขอเปลี่ยนกลุ่มงานเป็น "${toName || '-'}" ไม่ได้รับอนุมัติ — เหตุผล: ${n}`, actor.userId);
+    await notifyRequestDecided({ kind: 'dept_change', requester: target, approved: !!approve, toDept: toName, note: n });   // LINE ส่วนตัว + อีเมลของผู้ขอ
     return { user_id: Number(r.user_id), from_dept_id: r.from_dept_id, to_dept_id: Number(r.to_dept_id), to_dept_name: toName, status: approve ? 'approved' : 'rejected' };
 }
 

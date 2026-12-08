@@ -5,6 +5,13 @@ export interface ChangelogEntry { version: string; date: string; changes: Change
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2569.12.08',
+    date: '8 ธันวาคม 2569',
+    changes: [
+      { type: 'feature', text: 'แจ้งเตือนคำขอเปลี่ยนกลุ่มงานและคำขอเพิ่มกลุ่มงานผ่าน E-mail, LINE และ Telegram: เมื่อมีคำขอใหม่ ระบบส่งข้อความถึงผู้ดูแลทาง Telegram กลุ่ม / LINE กลุ่ม / อีเมลผู้ดูแล (ตามช่องทางที่เปิดไว้ในหน้าตั้งค่าระบบ) — คำขอเพิ่มกลุ่มงานส่ง LINE ส่วนตัวและอีเมลถึงผู้ดูแล สสจ. ของกลุ่มงานที่ขอด้วย — เมื่ออนุมัติหรือไม่อนุมัติ ผู้ขอได้รับ LINE ส่วนตัวและอีเมลของตนเอง (เดิมมีเฉพาะแจ้งเตือนในระบบ)' },
+    ],
+  },
+  {
     version: '2569.12.03',
     date: '3 ธันวาคม 2569',
     changes: [

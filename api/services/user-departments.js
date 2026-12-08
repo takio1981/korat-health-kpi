@@ -8,6 +8,7 @@
  */
 const db = require('../db');
 const { ROLE_MULTI_DEPT } = require('../core/access');
+const { notifyRequestSubmitted, notifyRequestDecided } = require('./request-notify');   // E-mail / LINE / Telegram (8 ธ.ค. 2569)
 
 const MAX_EXTRA = 10;
 
@@ -150,12 +151,15 @@ async function requestDept(user, deptId, note, reasons) {
          ON DUPLICATE KEY UPDATE status = 'pending', request_note = VALUES(request_note), request_reasons = VALUES(request_reasons), requested_by = VALUES(requested_by), requested_at = NOW(),
            decided_by = NULL, decided_at = NULL, decision_note = NULL`, [user.userId, d, n, codes.join(','), user.userId]);
     const [approvers] = await db.query(
-        "SELECT id FROM users WHERE is_active = 1 AND (role = 'super_admin' OR (role = 'admin_ssj' AND dept_id = ?))", [d]);
-    const [[me]] = await db.query('SELECT username, firstname, lastname FROM users WHERE id = ?', [user.userId]);
+        "SELECT id, role, email FROM users WHERE is_active = 1 AND (role = 'super_admin' OR (role = 'admin_ssj' AND dept_id = ?))", [d]);
+    const [[me]] = await db.query('SELECT id, username, firstname, lastname, role, hospcode, email FROM users WHERE id = ?', [user.userId]);
     const who = me ? `${me.firstname || ''} ${me.lastname || ''} (${me.username})`.trim() : `ผู้ใช้ #${user.userId}`;
     for (const a of approvers) {
         await notifyUser(db, a.id, 'คำขอเพิ่มกลุ่มงาน', `${who} ขอเพิ่มกลุ่มงาน "${dept.dept_name}" — เหตุผล: ${reasonText}${n ? ` (${n})` : ''} (อนุมัติที่หน้าจัดการผู้ใช้งาน)`, user.userId);
     }
+    // ช่องทางภายนอก (E-mail / LINE / Telegram) — ช่องทางกลางของผู้ดูแล + ผู้ดูแล สสจ. ของกลุ่มงานนั้นแบบส่วนตัว (ล้มเหลว = บันทึก log ไม่ทำให้การยื่นคำขอล้ม)
+    const primaryName = user.deptId != null ? (await deptNames([Number(user.deptId)])).get(Number(user.deptId)) : null;
+    await notifyRequestSubmitted({ kind: 'dept_add', requester: me, fromDept: primaryName, toDept: dept.dept_name, reasons: reasonText, note: n, personalApprovers: approvers });
     return { dept_id: d, dept_name: dept.dept_name, status: 'pending' };
 }
 
@@ -197,7 +201,7 @@ async function grantedMembers(actor) {
 /** อนุมัติ/ไม่อนุมัติคำขอ → { user_id, dept_id, status } */
 async function decideRequest(actor, requestId, approve, note) {
     const [[r]] = await db.query(
-        'SELECT ud.id, ud.user_id, ud.dept_id, ud.status, d.dept_name, u.role FROM user_departments ud JOIN users u ON u.id = ud.user_id LEFT JOIN departments d ON d.id = ud.dept_id WHERE ud.id = ?',
+        'SELECT ud.id, ud.user_id, ud.dept_id, ud.status, d.dept_name, u.role, u.email, u.username, u.firstname, u.lastname FROM user_departments ud JOIN users u ON u.id = ud.user_id LEFT JOIN departments d ON d.id = ud.dept_id WHERE ud.id = ?',
         [requestId]);
     if (!r) throw httpError(404, 'NOT_FOUND', 'ไม่พบคำขอ');
     if (!canGrant(actor, r.dept_id)) throw httpError(403, 'DEPT_OUT_OF_SCOPE', 'พิจารณาได้เฉพาะคำขอของกลุ่มงานของท่าน');
@@ -213,6 +217,7 @@ async function decideRequest(actor, requestId, approve, note) {
     await notifyUser(db, r.user_id, approve ? 'อนุมัติกลุ่มงานเพิ่มเติมแล้ว' : 'ไม่อนุมัติกลุ่มงานเพิ่มเติม',
         approve ? `ท่านบันทึกผลงานตัวชี้วัดของกลุ่มงาน "${r.dept_name}" ได้แล้ว (โหลดหน้าใหม่เพื่อเห็นตัวชี้วัด)`
             : `คำขอกลุ่มงาน "${r.dept_name}" ไม่ได้รับอนุมัติ — เหตุผล: ${n}`, actor.userId);
+    await notifyRequestDecided({ kind: 'dept_add', requester: { id: r.user_id, email: r.email, username: r.username, firstname: r.firstname, lastname: r.lastname }, approved: !!approve, toDept: r.dept_name, note: n });   // LINE ส่วนตัว + อีเมลของผู้ขอ
     return { user_id: Number(r.user_id), dept_id: Number(r.dept_id), status };
 }
 

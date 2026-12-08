@@ -1447,6 +1447,18 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - ไม่ได้เพิ่มใน mascot-guides/วิดีโอคู่มือ (ต้องสร้างไฟล์เสียงใหม่ด้วย Gemini TTS) — เพิ่มได้ภายหลัง
 - Test: `api/tests/user-dept-change.test.js`, `shared/dept-change.spec.ts`
 
+### แจ้งเตือนช่องทางภายนอก (E-mail / LINE / Telegram) ของคำขอเปลี่ยน/เพิ่มกลุ่มงาน (8 ธ.ค. 2569 — ผู้ใช้สั่งเพียง "เพิ่มแจ้งเตือนทาง E-mail LINE และ Telegram" รายละเอียดผู้รับ/ข้อความใช้แบบแผนเดิมของระบบ (ลงทะเบียนผู้ใช้ใหม่ + ผลอนุมัติผู้ใช้) และแจ้งไว้ในรายงานให้ผู้ใช้ปรับได้)
+- `services/request-notify.js` (ตัวเดียวของทั้ง 2 คำขอ — เรียกจาก `createRequest`/`decideRequest` ของ `services/user-dept-change.js` และ `requestDept`/`decideRequest` ของ `services/user-departments.js` **หลัง** INSERT/UPDATE คำขอและแจ้งเตือนในระบบ):
+  `notifyRequestSubmitted({ kind: 'dept_change'|'dept_add', requester, fromDept, toDept, reasons, note, personalApprovers })` / `notifyRequestDecided({ kind, requester, approved, toDept, note })` — **ไม่โยนข้อผิดพลาดเด็ดขาด** (ล้มเหลว = `console.error`) ช่องทางภายนอกต้องไม่ทำให้การยื่น/อนุมัติคำขอล้ม
+- ยื่นคำขอ → `notifyAdmins()` = ช่องทางกลาง (Telegram กลุ่ม / LINE กลุ่ม / อีเมลผู้ดูแล) ตามสวิตช์ `notif_telegram_enabled` / `notif_email_enabled` / `notif_line_enabled` ของหน้าตั้งค่า (ไม่ตั้ง = เปิด — แบบเดียวกับลงทะเบียนผู้ใช้ใหม่ใน routes/auth.js)
+  + **เฉพาะขอเพิ่มกลุ่มงาน:** admin_ssj ของกลุ่มงานที่ขอ → `sendLineToUser` + `sendMail` ส่วนตัว (ข้าม super_admin เพราะได้ทางช่องทางกลางแล้ว และข้ามผู้ขอเอง) | ขอเปลี่ยนกลุ่มงาน = ผู้อนุมัติ super_admin เท่านั้น → ช่องทางกลางอย่างเดียว
+- ตัดสินแล้ว (อนุมัติ/ไม่อนุมัติ) → ผู้ขอได้ `sendLineToUser` (ต้องผูก `line_user_id` + เปิดรับแจ้งเตือนส่วนตัว) + `sendMail` ของตนเอง — แบบเดียวกับ `approveUser` (services/user-approval.js) | พิจารณาไม่สำเร็จ (403/400/409) = ไม่แจ้ง
+- ข้อความ: ไม่มี CID/เบอร์โทร — มีชื่อ, username, สิทธิ์, หน่วยบริการ, กลุ่มงาน, เหตุผล, รายละเอียด, ผู้อนุมัติ, ลิงก์ `/khupskpi/users` (`appUrl()`: ไม่ตั้ง `APP_URL` = โดเมนระบบจริง) | **ข้อมูลที่ผู้ใช้กรอกผ่านการกรอง:** ข้อความล้วนเปลี่ยน `<` `>` `&` เป็น `‹` `›` `＆` + รวมบรรทัด (Telegram ใช้ parse_mode HTML, LINE ตัด tag) / HTML ของอีเมล escape
+- `notifyAdmins`/`sendLineToUser` รอแค่คำสั่ง DB ส่วนส่งจริงทำแบบไม่รอ (fire-and-forget) — การยื่นคำขอไม่ค้างเมื่อผู้ให้บริการช้า
+- ไม่ครอบคลุม (ผู้ใช้ไม่ได้สั่ง — ถามก่อนเพิ่ม): คำขอเปลี่ยนสิทธิ์ (Role), ผู้ดูแลกำหนดกลุ่มงานให้ตรง ๆ (`PUT /users/:id/departments`), การยกเลิกคำขอ
+- ⚠️ **ชุดทดสอบของ 2 คำขอนี้ต้อง mock `core/notify`** (ฐานทดสอบมีโทเคน LINE/Telegram/SMTP จริง — ไม่ mock = ส่งออกนอกเครื่องจริง): `jest.mock('../core/notify', () => ({ ...jest.requireActual('../core/notify'), sendLineToUser: jest.fn(async () => true), sendMail: jest.fn(), notifyAdmins: jest.fn(async () => {}), sendTelegramDirect: jest.fn(), sendLineMulticast: jest.fn() }))` + `beforeEach(() => jest.clearAllMocks())`
+- Test: `api/tests/request-notify.test.js` (เนื้อหา/การกรองอักขระ/สวิตช์ช่องทาง/ความล้มเหลว/ผู้รับส่วนตัว), `user-dept-change.test.js`, `user-departments.test.js` (ตรวจการเรียกต่อเหตุการณ์ — ตัดการเรียกออกแล้วล้ม 8 กรณี)
+
 ### Role-based Scoping ของรายการตัวกรอง (dept/hospcode/อำเภอ ตัวเอง) — Backend เป็นหลัก
 - Endpoint ที่คืนรายการให้ dropdown ใช้ร่วมกันทั้งระบบ (`GET /departments`, `/hospitals`, `/hostype`, `/districts`,
   `/indicators`) **ต้องกรองตาม role scope เสมอ** — ห้ามคืนรายการทั้งหมดแบบไม่กรองอีก (เคยเป็นบั๊กมาก่อน: 4
