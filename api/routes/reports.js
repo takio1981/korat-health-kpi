@@ -79,6 +79,13 @@ apiRouter.get('/kpi-summary', authenticateToken, async (req, res) => {
 
 // ========== Report Summary APIs ==========
 
+// ตัวชี้วัดแบบร้อยละ (9 ธ.ค. 2569 — ผู้ใช้สั่ง: ชื่อขึ้นต้น "ร้อยละ" / หน่วยนับ % หรือ ร้อยละ) — ใช้ใน GROUP BY s.indicator_id (alias i = kpi_indicators_fy)
+// เป้าหมายของแต่ละแห่งเป็นร้อยละ รวมกันไม่มีความหมาย (34 แห่ง × 100 = 3400) → เป้าหมายรวม = จำนวนหน่วยบริการที่มีเป้าหมาย,
+// ผลงานรวม = จำนวนหน่วยบริการที่ผ่านเกณฑ์, ร้อยละ = ผ่าน ÷ มีเป้าหมาย (target_mode = 'units') | ตัวชี้วัดอื่น = ผลรวมเหมือนเดิม ('sum')
+const PCT_IND = `(TRIM(MAX(i.kpi_indicators_name)) LIKE 'ร้อยละ%' OR TRIM(MAX(i.unit)) IN ('%', 'ร้อยละ'))`;
+const HOS_WITH_TARGET = `SUM(CASE WHEN ${targetHasSql('s.target_value', targetCondOf('s'), 's.manual_pct')} THEN 1 ELSE 0 END)`;
+const HOS_PASSED = `SUM(CASE WHEN ${targetPassSql('s.last_actual', 's.target_value', targetCondOf('s'), 's.manual_pct')} THEN 1 ELSE 0 END)`;
+
 // รายงานสรุป: รายข้อตัวชี้วัด
 async function reportByIndicatorRows(user, query = {}, opts = {}) {
     const { year_bh, dept_id, distid, hostype } = query;
@@ -129,11 +136,13 @@ async function reportByIndicatorRows(user, query = {}, opts = {}) {
             -- ยอดรวมของทุกหน่วยบริการที่ต้องกรอก (มีผลงาน + ยังไม่มีผลงาน — 28 พ.ย. 2569 ผู้ใช้สั่ง) เป้าหมาย/ผลงานที่ไม่ใช่ตัวเลข = ไม่นับ
             -- ร้อยละ (achievement_pct) = ผลงานรวม ÷ เป้าหมายรวม × 100 (เดิม = ร้อยละหน่วยบริการที่ผ่านเกณฑ์ เฉพาะที่มีผลงาน)
             -- ลำดับคอลัมน์ = ลำดับในไฟล์ Excel: เป้าหมาย → ผลงานรวม → ร้อยละ → รพ. → รายเดือน
-            ${SUM_TARGET} AS target_value,
-            ${SUM_ACTUAL} AS total_actual,
-            ${RATIO_PCT} AS achievement_pct,
+            -- ตัวชี้วัดร้อยละ = นับหน่วยบริการ (PCT_IND ด้านบน)
+            CASE WHEN ${PCT_IND} THEN ${HOS_WITH_TARGET} ELSE ${SUM_TARGET} END AS target_value,
+            CASE WHEN ${PCT_IND} THEN ${HOS_PASSED} ELSE ${SUM_ACTUAL} END AS total_actual,
+            CASE WHEN ${PCT_IND} THEN (CASE WHEN ${HOS_WITH_TARGET} = 0 THEN 0 ELSE ROUND(${HOS_PASSED} / ${HOS_WITH_TARGET} * 100, 2) END) ELSE ${RATIO_PCT} END AS achievement_pct,
             COUNT(DISTINCT s.hospcode) AS hospital_count,
             COUNT(DISTINCT CASE WHEN ${RECORDED} THEN s.hospcode END) AS recorded_hospitals,
+            CASE WHEN ${PCT_IND} THEN 'units' ELSE 'sum' END AS target_mode,
             MAX(CASE WHEN TRIM(s.target_value) REGEXP '^-{0,1}[0-9]+([.][0-9]+){0,1}$' THEN CAST(s.target_value AS DECIMAL(20,4)) END) AS target_max,
             SUM(CAST(s.oct AS DECIMAL(20,4))) AS oct,
             SUM(CAST(s.nov AS DECIMAL(20,4))) AS nov,
@@ -148,10 +157,9 @@ async function reportByIndicatorRows(user, query = {}, opts = {}) {
             SUM(CAST(s.aug AS DECIMAL(20,4))) AS aug,
             SUM(CAST(s.sep AS DECIMAL(20,4))) AS sep,
             -- จำนวน hospcode ที่มี target — ใช้เทียบความสำเร็จ
-            SUM(CASE WHEN ${targetHasSql('s.target_value', targetCondOf('s'), 's.manual_pct')} THEN 1 ELSE 0 END) AS hospitals_with_target,
-            -- จำนวน hospcode ที่ผ่านเกณฑ์ (ตามเงื่อนไขเป้าหมาย ≥ > ≤ < = — targetPassSql) — % สำเร็จ (achievement_pct ด้านบน) = passed / with_target × 100
-            SUM(CASE WHEN ${targetPassSql('s.last_actual', 's.target_value', targetCondOf('s'), 's.manual_pct')}
-                     THEN 1 ELSE 0 END) AS hospitals_passed
+            ${HOS_WITH_TARGET} AS hospitals_with_target,
+            -- จำนวน hospcode ที่ผ่านเกณฑ์ (ตามเงื่อนไขเป้าหมาย ≥ > ≤ < = — targetPassSql)
+            ${HOS_PASSED} AS hospitals_passed
         FROM ${src.sql} s
         LEFT JOIN kpi_indicators_fy i ON i.id = s.indicator_id AND i.fiscal_year = s.year_bh
         ${whereStr}

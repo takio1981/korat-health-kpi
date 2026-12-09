@@ -124,6 +124,7 @@ export function deptKpiExcelRows(groups: any[]): any[] {
         indicator_id: r.indicator_id,
         kpi_indicators_name: r.kpi_indicators_name,
         หมวดหมู่หลัก: r.main_indicator_name || '',
+        'วิธีนับเป้าหมาย/ผลงาน': r.target_mode === 'units' ? 'จำนวนหน่วยบริการ (ตัวชี้วัดร้อยละ)' : 'ผลรวม',
         เป้าหมายรวม: r.target_value,
         ผลงานรวม: r.total_actual,
         'หน่วยบริการที่ต้องกรอก': r.hospital_count,
@@ -140,6 +141,7 @@ export function deptIndicatorExcelRows(rows: any[]): any[] {
   return (rows || []).map(r => ({
     กลุ่มงาน: r.dept_name || '', หมวดหมู่หลัก: r.main_indicator_name || '',
     indicator_id: r.indicator_id, kpi_indicators_name: r.kpi_indicators_name,
+    'วิธีนับเป้าหมาย/ผลงาน': r.target_mode === 'units' ? 'จำนวนหน่วยบริการ (ตัวชี้วัดร้อยละ)' : 'ผลรวม',
     เป้าหมายรวม: r.target_value, ผลงานรวม: r.total_actual, 'ร้อยละ (ผลงาน ÷ เป้าหมาย)': r.achievement_pct,
     'หน่วยบริการที่ต้องกรอก': r.hospital_count, 'หน่วยบริการที่บันทึกแล้ว': r.recorded_hospitals,
     'หน่วยบริการที่ยังไม่บันทึก': r.missing_hospitals, 'ร้อยละการบันทึก': r.recording_pct,

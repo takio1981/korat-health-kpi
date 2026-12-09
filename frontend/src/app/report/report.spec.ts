@@ -85,7 +85,7 @@ describe('ReportComponent — กล่องค้นหา', () => {
 describe('สรุปข้อมูลตัวชี้วัดของกลุ่มงาน (28 พ.ย. 2569)', () => {
   const groups = [
     { dept_id: 1, dept_name: 'กลุ่มงานควบคุมโรค', recording_pct: 75, indicators: [
-      { indicator_id: 11, kpi_indicators_name: 'ร้อยละผู้ป่วยเบาหวาน', main_indicator_name: 'NCD', target_value: 20, total_actual: 30, hospital_count: 2, recorded_hospitals: 2, achievement_pct: 100 },
+      { indicator_id: 11, kpi_indicators_name: 'ร้อยละผู้ป่วยเบาหวาน', main_indicator_name: 'NCD', target_value: 2, total_actual: 2, hospital_count: 2, recorded_hospitals: 2, achievement_pct: 100, target_mode: 'units' },
       { indicator_id: 12, kpi_indicators_name: 'อัตราวัณโรค', main_indicator_name: 'โรคติดต่อ', target_value: 10, total_actual: 1, hospital_count: 2, recorded_hospitals: 1, achievement_pct: 10 },
     ] },
     { dept_id: 2, dept_name: 'กลุ่มงานประกัน', recording_pct: 50, indicators: [
@@ -110,6 +110,9 @@ describe('สรุปข้อมูลตัวชี้วัดของก�
     expect(rows[0]['กลุ่มงาน']).toBe('กลุ่มงานควบคุมโรค');
     expect(rows[2]).toEqual(expect.objectContaining({ kpi_indicators_name: 'ร้อยละการเบิกจ่าย', 'ร้อยละ (ผลงาน ÷ เป้าหมาย)': 50, 'หน่วยบริการที่ต้องกรอก': 2, 'หน่วยบริการที่บันทึกแล้ว': 1 }));
     expect(REPORT_TAB_LABELS['by-dept-kpi']).toBe('กลุ่มงานและสถานะการบันทึก');
+    // ตัวชี้วัดร้อยละ = นับหน่วยบริการ (9 ธ.ค. 2569)
+    expect(rows[0]['วิธีนับเป้าหมาย/ผลงาน']).toBe('จำนวนหน่วยบริการ (ตัวชี้วัดร้อยละ)');
+    expect(rows[1]['วิธีนับเป้าหมาย/ผลงาน']).toBe('ผลรวม');
   });
   it('โหลดแถบ: เรียก /report/by-dept-kpi + แสดงกลุ่มงาน + คลิกแถวขยายรายตัวชี้วัด', async () => {
     localStorage.setItem('kpi_user', JSON.stringify({ role: 'user_ssj' }));
@@ -134,6 +137,7 @@ describe('สรุปข้อมูลตัวชี้วัดของก�
     (rows[0] as HTMLElement).click();
     f.detectChanges();
     expect(el.textContent).toContain('ร้อยละผู้ป่วยเบาหวาน');
+    expect(el.querySelectorAll('#dept-kpi-table [data-unit="units"]').length).toBe(2);   // เป้าหมาย + ผลงาน ของตัวชี้วัดร้อยละ = "แห่ง"
     c.onSearchChange('การเงิน');
     (c as any).cdr.markForCheck();
     f.detectChanges();

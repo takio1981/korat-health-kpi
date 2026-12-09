@@ -293,7 +293,8 @@ users.dept_id → departments.id (FK)
 - ใช้ composite index: `(indicator_id, year_bh, hospcode)`
 - มี `dept_id` + `distid` สำหรับ role-based filtering โดยไม่ต้อง JOIN ตารางอื่น
 - Report endpoints ทั้ง 4 (`/report/by-indicator`, `/report/by-hospital`, `/report/by-district`, `/report/by-year`) ดึงจาก `kpi_summary` ไม่ใช่ `kpi_results`
-  — by-indicator `target_value` = **SUM เป้าหมายตัวเลขของทุกหน่วยบริการ** (27 พ.ย. 2569 — เดิม MAX, ค่าเดิมอยู่ใน `target_max`) ลำดับคอลัมน์ เป้าหมาย → ผลงานรวม → %สำเร็จ → รพ. → เดือน (= ลำดับ Excel) | Test: `report-by-indicator-target.test.js`
+  — by-indicator `target_value` = **SUM เป้าหมายตัวเลขของทุกหน่วยบริการ** (27 พ.ย. 2569 — เดิม MAX, ค่าเดิมอยู่ใน `target_max`)
+    **ยกเว้นตัวชี้วัดร้อยละ** (9 ธ.ค. 2569 — ผู้ใช้สั่ง: ชื่อขึ้นต้น "ร้อยละ" หรือ unit % / ร้อยละ = `PCT_IND` ใน routes/reports.js) `target_mode = 'units'`: เป้าหมายรวม = หน่วยบริการที่มีเป้าหมาย, ผลงานรวม = หน่วยบริการที่ผ่านเกณฑ์, ร้อยละ = ผ่าน ÷ มีเป้าหมาย (เดิม 34 แห่ง × 100 = 3400) — หน้าจอป้าย `data-unit="units"` "แห่ง", Excel คอลัมน์ "วิธีนับเป้าหมาย/ผลงาน" | แถบรายหน่วยบริการ/อำเภอ/ปีงบยังรวมยอดแบบเดิม ลำดับคอลัมน์ เป้าหมาย → ผลงานรวม → %สำเร็จ → รพ. → เดือน (= ลำดับ Excel) | Test: `report-by-indicator-target.test.js`
 
 ### Shared State (AuthService BehaviorSubjects)
 Layout + Dashboard สื่อสารผ่าน `AuthService` BehaviorSubjects:
