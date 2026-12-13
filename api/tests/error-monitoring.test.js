@@ -4,6 +4,13 @@
  *   - GET /admin/error-logs ดูเฉพาะ super_admin
  *   - Dedup ผ่าน fingerprint (INSERT...ON DUPLICATE)
  */
+// ⚠️ ฐานทดสอบมีโทเคน LINE/Telegram/SMTP จริง — captureError (core/errors.js) ส่งแจ้งเตือนผู้ดูแลจริงทุกครั้งที่ได้ error ใหม่
+// (13 ธ.ค. 2569: ตรวจพบชุดนี้ส่ง LINE 6 + Telegram 3 ข้อความต่อการรัน) → mock ช่องทางส่งทั้งหมด ต้องอยู่ก่อน require server/core
+jest.mock('../core/notify', () => {
+    const actual = jest.requireActual('../core/notify');
+    return { ...actual, sendTelegramDirect: jest.fn(async () => true), sendLineMulticast: jest.fn(async () => ({ ok: true })),
+        sendLineDirect: jest.fn(async () => ({ ok: true })), sendLineToUser: jest.fn(async () => true), sendMail: jest.fn(), notifyAdmins: jest.fn(async () => {}) };
+});
 require('./setup');
 const request = require('supertest');
 const { ensureTestUser, makeToken, cleanupTestUsers, cleanupErrorLogs } = require('./helpers');
