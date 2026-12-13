@@ -7,7 +7,8 @@
 ## 2569-12-13 — ชุดทดสอบ error-monitoring ส่งแจ้งเตือน LINE/Telegram จริง (ผู้ใช้สั่งให้ mock)
 - **พบ:** รัน `npm test` แต่ละรอบ `tests/error-monitoring.test.js` ทำให้ captureError ส่ง LINE 6 + Telegram 3 ข้อความจริง (ฐานทดสอบมีโทเคนจริง) — ระบุด้วยตัวดัก fetch ที่บันทึกชื่อชุดทดสอบ
 - **แก้:** `jest.mock('../core/notify')` (sendTelegramDirect/sendLineMulticast/sendLineDirect/sendLineToUser/sendMail/notifyAdmins) ก่อน require — รันทั้งชุดด้วยตัวดัก: LINE/Telegram ส่งออก 0 ครั้ง, API 887/887
-- **ยังเหลือ (รอผู้ใช้ตัดสิน):** `tests/login.test.js` ไม่ mock แจ้งเตือน → อีเมลแจ้งเข้าสู่ระบบถึง ผู้ใช้ทดสอบ@test.local ออกทาง SMTP จริง 1 ฉบับต่อรอบ
+- **login.test.js (ผู้ใช้สั่งต่อ):** ไม่ mock แจ้งเตือน → อีเมลแจ้งเข้าสู่ระบบถึงผู้ใช้ทดสอบ@test.local ออกทาง SMTP จริง 1 ฉบับต่อรอบ — mock `sendLoginNotifications` ทั้งฟังก์ชัน (เรียก sendMail ภายในโมดูลเดียวกัน mock ค่าที่ export ไม่พอ) + ตรวจว่าถูกเรียก, beforeAll timeout 60 วินาที
+- **ผลรวม:** รันทั้งชุดด้วยตัวดัก — อีเมล 0 / LINE 0 / Telegram 0 | add-kpi-auto-target + base-value หมดเวลาใน beforeAll เป็นครั้งคราว (5 วินาที, เครื่องหนัก) รันซ้ำผ่าน — ไม่เกี่ยวกับการแก้นี้
 
 ## 2569-12-09 — รายงานสรุปผล: เป้าหมายรวมของตัวชี้วัดร้อยละเป็นหลักพัน (ผู้ใช้แจ้ง)
 - **อาการ:** กลุ่มงานสุขภาพดิจิทัล ตัวชี้วัด "ร้อยละ 100 ของโรงพยาบาล…อัจฉริยะ…" เป้าหมายรวม 3400 / "ร้อยละ 100 หน่วยบริการผ่านเกณฑ์…Cyber (CTAM)" 3500 — ผู้ใช้แจ้งว่าควรเป็นหลักสิบ

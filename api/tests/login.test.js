@@ -3,8 +3,18 @@
  *
  * Run: npm test -- tests/login.test.js
  */
+// ⚠️ ฐานทดสอบมีโทเคน LINE/Telegram/SMTP จริง — login สำเร็จเรียก sendLoginNotifications (อีเมล/LINE/Telegram)
+// (13 ธ.ค. 2569: ตรวจพบชุดนี้ส่งอีเมลแจ้งเข้าสู่ระบบออกทาง SMTP จริงทุกการรัน) → mock ช่องทางส่งทั้งหมด ต้องอยู่ก่อน require server
+// sendLoginNotifications เรียก sendMail ภายในโมดูลเดียวกัน (mock ค่าที่ export อย่างเดียวไม่พอ) จึง mock ทั้งฟังก์ชัน
+jest.mock('../core/notify', () => {
+    const actual = jest.requireActual('../core/notify');
+    return { ...actual, sendLoginNotifications: jest.fn(async () => {}), sendMail: jest.fn(), sendTelegramDirect: jest.fn(async () => true),
+        sendLineDirect: jest.fn(async () => ({ ok: true })), sendLineMulticast: jest.fn(async () => ({ ok: true })),
+        sendLineToUser: jest.fn(async () => true), notifyAdmins: jest.fn(async () => {}), notifyLineAction: jest.fn(async () => {}) };
+});
 require('./setup');
 const request = require('supertest');
+const notify = require('../core/notify');
 const { ensureTestUser, cleanupTestUsers } = require('./helpers');
 
 let app, db;
@@ -13,7 +23,7 @@ beforeAll(async () => {
     ({ app } = require('../server'));
     db = require('../db');
     await cleanupTestUsers(db);
-});
+}, 60000);   // require server ครั้งแรก (migration) อาจเกิน 5 วินาที
 
 afterAll(async () => {
     await cleanupTestUsers(db);
@@ -37,6 +47,7 @@ describe('POST /khupskpi/api/login', () => {
         expect(res.body.success).toBe(true);
         expect(res.body.token).toBeDefined();
         expect(typeof res.body.token).toBe('string');
+        expect(notify.sendLoginNotifications).toHaveBeenCalled();   // ถูกดักโดย mock — ไม่ส่งออกจริง
     });
 
     test('❌ login ล้มเหลวเมื่อ password ผิด', async () => {
