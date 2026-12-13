@@ -87,6 +87,9 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
   checkLoading: boolean = false;
   checkResult: any = null;
   checkStatusMap: Map<number, any> = new Map();
+  /** ตั้งค่าดึงผลงานจาก API (JSON) ต่อตัวชี้วัด (13 ธ.ค. 2569 — super_admin) indicator_id → config */
+  apiSources = new Map<number, any>();
+  apiPulling = new Set<number>();
   checkProgress = { total: 0, done: 0, percent: 0 };
 
   // ตัวเลขใน card — นับต่อตัวชี้วัด บนรายการที่ผ่านตัวกรองอื่นแล้ว (กด card = แถวเท่ากับตัวเลขเสมอ) อัปเดตทุก batch ระหว่างตรวจ
@@ -170,6 +173,7 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
     this.loadSchedules();
     this.loadStructure();
     this.loadPolicy();
+    this.loadApiSources();
     this.indicatorMeta.ensure();
     this.metaSub = this.indicatorMeta.meta$.subscribe(m => {
       if (!m) return;
@@ -227,6 +231,47 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
       this.khdBadges.set(ind.id, khdBadge(s, this.khdAvailable));
     }
     this.applyFilters();
+  }
+
+  /** รายการตัวชี้วัดที่ตั้งดึงผลงานจาก API (super_admin เท่านั้น — เส้นทางใช้ requireSuperAdminStrict) */
+  loadApiSources() {
+    if (!this.isSuperAdminStrict) return;
+    this.authService.apiGet('/kpi-api-sources').subscribe({
+      next: (res: any) => { this.apiSources = new Map((res?.data || []).map((c: any) => [Number(c.indicator_id), c])); this.cdr.markForCheck(); },
+      error: () => { /* ยังไม่มีตาราง/ไม่มีสิทธิ์ = ไม่แสดงปุ่ม */ },
+    });
+  }
+
+  apiSourceOf(ind: any): any { const c = this.apiSources.get(Number(ind?.id)); return c && c.is_enabled ? c : null; }
+
+  /** ปุ่ม "ดึงจาก API" ในแถว — ดึงและเขียนตารางส่งออกของตัวชี้วัดนี้ (ปีงบตามที่เลือก / ตามที่ API ส่งมา) */
+  pullFromApi(ind: any) {
+    const cfg = this.apiSourceOf(ind);
+    if (!cfg || this.apiPulling.has(ind.id)) return;
+    const table = String(ind.table_process || '').trim().replace(/-/g, '_');
+    Swal.fire({
+      title: 'ดึงข้อมูลจาก API ตอนนี้?', icon: 'question',
+      html: `เขียนลงตารางส่งออก <b>${table}</b> (ปีงบที่ API ส่งมา — ไม่ระบุ = ${this.exportYear})<br><span style="font-size:12px;color:#6b7280">ค่าว่างไม่ทับค่าเดิม และไม่ลบแถว</span>`,
+      showCancelButton: true, confirmButtonColor: '#10b981', confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก',
+    }).then(r => {
+      if (!r.isConfirmed) return;
+      this.apiPulling.add(ind.id); this.cdr.markForCheck();
+      Swal.fire({ title: 'กำลังดึงข้อมูลจาก API...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      this.authService.apiPost(`/kpi-api-sources/${ind.id}/run`, { year: this.exportYear }).subscribe({
+        next: (res: any) => {
+          this.apiPulling.delete(ind.id);
+          const d = res?.data || {};
+          const skip = Object.entries(d.skipped || {}).filter(([, n]) => Number(n) > 0).map(([k, n]) => `${k}: ${n}`);
+          this.loadApiSources(); this.loadStructure();
+          Swal.fire({ icon: 'success', title: 'ดึงข้อมูลแล้ว', html: `เพิ่ม ${d.inserted || 0} · แก้ไข ${d.updated || 0} · เท่าเดิม ${d.unchanged || 0}${skip.length ? '<br><span style="font-size:12px;color:#b45309">ข้าม: ' + skip.join(', ') + '</span>' : ''}` });
+          this.cdr.markForCheck();
+        },
+        error: (err: any) => {
+          this.apiPulling.delete(ind.id); this.loadApiSources(); this.cdr.markForCheck();
+          Swal.fire('ดึงข้อมูลไม่สำเร็จ', err.error?.message || 'เรียก API ไม่ได้', 'error');
+        },
+      });
+    });
   }
 
   onYearChange() {

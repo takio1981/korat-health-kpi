@@ -502,6 +502,11 @@
                               class="px-2 py-1 rounded-lg bg-white border border-blue-300 text-blue-700 hover:bg-blue-50 text-[11px] font-bold" title="เพิ่มคอลัมน์ที่ KHD มีแต่ตารางในระบบยังไม่มี">
                         <i class="fas fa-arrow-down me-0.5"></i>เพิ่มคอลัมน์ในระบบ
                       </button>
+                      <button *ngIf="isSuperAdminStrict && apiSourceOf(ind)" type="button" (click)="pullFromApi(ind)" data-act="api-pull" [disabled]="apiPulling.has(ind.id)"
+                              class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold disabled:opacity-50"
+                              [title]="'ดึงผลงานจาก API เข้าตารางส่งออก' + (apiSourceOf(ind)?.last_run_at ? ' — ล่าสุด: ' + (apiSourceOf(ind)?.last_message || '') : '')">
+                        <i class="fas me-0.5" [ngClass]="apiPulling.has(ind.id) ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-down'"></i>ดึงจาก API
+                      </button>
                       <button *ngIf="structOf(ind)?.remote?.exists" type="button" (click)="createFormFromKhd(ind)" data-act="form"
                               class="px-2 py-1 rounded-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 text-[11px]" title="สร้างแบบฟอร์มบันทึกข้อมูลจากคอลัมน์ของตาราง KHD">
                         <i class="fas fa-clipboard-list me-0.5"></i>แบบฟอร์มจาก KHD

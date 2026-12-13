@@ -135,7 +135,7 @@ export function skippedLines(skipped: Record<string, number> | null | undefined)
         <div>
           <span class="text-xs font-bold text-gray-600">จับคู่ชื่อฟิลด์ใน JSON → ช่องของตารางส่งออก (ใช้ a.b ได้)</span>
           <div class="mt-1 grid grid-cols-2 md:grid-cols-4 gap-2" id="api-src-fields">
-            <label *ngFor="let s of slots" class="block"><span class="text-[11px] text-gray-500">{{ s.label }}<span *ngIf="s.required" class="text-red-500">*</span></span>
+            <label *ngFor="let s of slots; trackBy: trackSlot" class="block"><span class="text-[11px] text-gray-500">{{ s.label }}<span *ngIf="s.required" class="text-red-500">*</span></span>
               <input [(ngModel)]="form.field_map[s.key]" [name]="'apiF_' + s.key" [attr.data-field]="s.key" class="mt-0.5 w-full px-2 py-1.5 border border-gray-200 rounded-lg bg-white font-mono text-xs"></label>
           </div>
         </div>
@@ -222,7 +222,9 @@ export class ApiSourceEditorComponent {
   readonly urlPlaceholder = 'https://api.example.go.th/kpi?year={year}';
   readonly dayNames = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
 
-  get slots() { return this.form ? fieldSlotsOf(this.form.json_format) : []; }
+  // ⚠️ ห้ามเป็น getter: fieldSlotsOf() สร้าง object ใหม่ทุกครั้ง → *ngFor สร้างช่องกรอกใหม่ทุกรอบ change detection → ngModel สั่งตรวจซ้ำไม่จบ หน้าค้าง (พบจริง 13 ธ.ค. 2569)
+  slots: { key: string; label: string; required?: boolean }[] = [];
+  readonly trackSlot = (_: number, s: { key: string }) => s.key;
   get formError() { return this.form ? apiSourceFormError(this.form, this.hasSecret) : ''; }
   get tableName() { return String(this.indicator?.table_process || '').trim().replace(/-/g, '_') || '(ยังไม่มีชื่อตาราง)'; }
 
@@ -246,11 +248,13 @@ export class ApiSourceEditorComponent {
       json_format: fmt, data_path: c?.data_path || '', field_map: { ...DEFAULT_FIELD_MAP[fmt], ...(c?.field_map || {}) },
       schedule_enabled: !!c?.schedule_enabled, days: [1, 2, 3, 4, 5, 6, 7].map(d => days.includes(d)), time_of_day: c?.time_of_day || '02:00',
     };
+    this.slots = fieldSlotsOf(fmt);
   }
 
   onFormatChange() {
     if (!this.form) return;
     this.form.field_map = { ...DEFAULT_FIELD_MAP[this.form.json_format] };
+    this.slots = fieldSlotsOf(this.form.json_format);
     this.previewResult = null;
   }
 

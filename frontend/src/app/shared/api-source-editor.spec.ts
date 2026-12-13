@@ -58,6 +58,12 @@ describe('api-source-editor', () => {
     expect(c.form!.json_format).toBe('wide');
     expect(c.form!.field_map['hospcode']).toBe('hc');
     expect(c.form!.days).toEqual([false, true, false, true, false, false, false]);
+    // กันหน้าค้าง (13 ธ.ค. 2569): รายการช่องจับคู่ต้องเป็นชุดเดิมทุกรอบ (เดิมเป็น getter สร้างใหม่ทุกครั้ง → *ngFor สร้างช่องกรอกใหม่วนไม่จบ)
+    const slotsRef = c.slots;
+    const firstInput = el.querySelector('[data-field="hospcode"]');
+    f.detectChanges(); f.detectChanges();
+    expect(c.slots).toBe(slotsRef);
+    expect(el.querySelector('[data-field="hospcode"]')).toBe(firstInput);
     expect((el.querySelector('#api-src-secret') as HTMLInputElement).placeholder).toContain('บันทึกไว้แล้ว');
     (el.querySelector('#btn-api-src-preview') as HTMLButtonElement).click();
     const req = http.expectOne(r => r.url.endsWith('/kpi-api-sources/7/preview'));

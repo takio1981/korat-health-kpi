@@ -1370,6 +1370,8 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - เส้นทาง `routes/kpi-api-sources.js` (ไม่อยู่ใน PAGE_ACCESS_RULES): GET `/kpi-api-sources` (+ `/:id`), PUT `/:id`, DELETE `/:id`, POST `/:id/preview` { year, config } (ไม่เขียน), POST `/:id/run` { year } (ต้อง is_enabled), GET `/:id/logs` | log KPI_API_SOURCE_SAVE/RUN/DELETE
 - `jobs/kpi-api-source.js` ทุก 30 วินาที ช่วง 2 นาที (`isDue()`), ล็อคด้วย `last_scheduled_at`, ปีงบ = `currentFiscalYear()`
 - หน้าจอ: `shared/api-source-editor.ts` (`<app-api-source-editor>` ใน kpi-manage, ปุ่ม `data-act="api-source"` รูปเมฆ สีฟ้า = เปิดใช้) | export-kpi card `data-card="api_source"` + สถานะแถว "ดึงจาก API" (check-summary หมวด `api_source`)
+  + ปุ่ม `data-act="api-pull"` "ดึงจาก API" ในคอลัมน์จัดการ (ตัวที่เปิดใช้, `loadApiSources()`/`pullFromApi()` → POST /run ปีงบที่เลือก)
+  — ⚠️ ช่องจับคู่ฟิลด์ `slots` ต้องเป็น property ที่คำนวณตอนโหลด/เปลี่ยนรูปแบบ (+ trackBy) **ห้ามเป็น getter** — เดิม getter สร้าง object ใหม่ทุกรอบ → *ngFor สร้างช่องกรอกใหม่ + ngModel สั่งตรวจซ้ำไม่จบ หน้าค้างทั้งแท็บ (พบจริง 13 ธ.ค. 2569 — spec ไม่จับได้ ต้องทดสอบหน้าจอจริง `tools/video-guide/e2e-api-source.js`)
 - Test: `api/tests/kpi-api-source.test.js` (stub global.fetch — **ห้ามเรียก API จริง**), `shared/api-source-editor.spec.ts`, `export-kpi/check-summary.spec.ts`
 ### Export Scheduler (ตารางเวลา Export อัตโนมัติ)
 - ตาราง `export_schedules` — metadata schedule (name, days_of_week, time_of_day, indicator_scope, auto_sync_khd, notify_email/telegram)
