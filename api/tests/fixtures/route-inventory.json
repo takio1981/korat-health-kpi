@@ -386,6 +386,13 @@
   "POST /khupskpi/api/dept-change-requests/:id/cancel :: authenticateToken > handler",
   "GET /khupskpi/api/dept-change-requests :: authenticateToken > requireSuperAdminStrict > handler",
   "POST /khupskpi/api/dept-change-requests/:id/approve :: authenticateToken > requireSuperAdminStrict > handler",
-  "POST /khupskpi/api/dept-change-requests/:id/reject :: authenticateToken > requireSuperAdminStrict > handler"
+  "POST /khupskpi/api/dept-change-requests/:id/reject :: authenticateToken > requireSuperAdminStrict > handler",
+  "GET /khupskpi/api/kpi-api-sources :: authenticateToken > requireSuperAdminStrict > handler",
+  "GET /khupskpi/api/kpi-api-sources/:id :: authenticateToken > requireSuperAdminStrict > handler",
+  "PUT /khupskpi/api/kpi-api-sources/:id :: authenticateToken > requireSuperAdminStrict > handler",
+  "DELETE /khupskpi/api/kpi-api-sources/:id :: authenticateToken > requireSuperAdminStrict > handler",
+  "POST /khupskpi/api/kpi-api-sources/:id/preview :: authenticateToken > requireSuperAdminStrict > handler",
+  "POST /khupskpi/api/kpi-api-sources/:id/run :: authenticateToken > requireSuperAdminStrict > handler",
+  "GET /khupskpi/api/kpi-api-sources/:id/logs :: authenticateToken > requireSuperAdminStrict > handler"
  ]
 }

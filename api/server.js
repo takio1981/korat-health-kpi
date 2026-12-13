@@ -27,6 +27,7 @@ const { startUserApprovalScheduler } = require('./jobs/user-approval');
 const { startMascotFestivalJob } = require('./jobs/mascot-festival');
 const { startResultReminderScheduler } = require('./jobs/result-reminder');
 const { startKhdSnapshotJob } = require('./jobs/khd-snapshot');
+const { startKpiApiSourceScheduler } = require('./jobs/kpi-api-source');
 const { forecastAiSummarizer } = require('./services/ai-forecast');
 
 const app = express();
@@ -107,6 +108,7 @@ require('./routes/work-center');     // ศูนย์งานผู้ดู�
 require('./routes/user-departments'); // กลุ่มงานเพิ่มเติมของผู้ใช้: ขอ / กำหนด / อนุมัติ
 require('./routes/user-role-requests'); // คำขอเปลี่ยนสิทธิ์การใช้งาน (Role): ขอเอง / ยื่นแทน / อนุมัติตามขอบเขต
 require('./routes/user-dept-change'); // คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก): ผู้ใช้/ผู้ดูแลขอเอง / super_admin อนุมัติ
+require('./routes/kpi-api-sources');  // ดึงผลงานตัวชี้วัดจาก API (JSON) เข้าตารางส่งออก — super_admin
 
 // Mount Router ที่ path /khupskpi/api
 app.use('/khupskpi/api', apiRouter);
@@ -144,6 +146,7 @@ if (require.main === module) {
         try { startUserApprovalScheduler(); } catch (e) { console.error('[UserApproval] start failed:', e.message); }
         try { startMascotFestivalJob(); } catch (e) { console.error('[MascotFestival] start failed:', e.message); }
         try { startResultReminderScheduler(); } catch (e) { console.error('[Reminder] start failed:', e.message); }
+        try { startKpiApiSourceScheduler(); } catch (e) { console.error('[KpiApiSource] start failed:', e.message); }
         try { startKhdSnapshotJob(); } catch (e) { console.error('[KhdSnapshot] start failed:', e.message); }
         startSessionCleanupJob();
     });

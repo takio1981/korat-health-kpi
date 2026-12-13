@@ -1359,6 +1359,18 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
     (`compareTable()` แยก pending/rejected/empty + same_as_local) — **อ่านอย่างเดียว ไม่ล้างค่าใน KHD** | ปุ่ม `#btn-khd-unapproved` ในกล่องส่งขั้นเดียว (`unapprovedReportHtml()`)
   — **DB Compare ปุ่มเสี่ยงต้องพิมพ์ยืนยัน:** `/db-compare/sync-data|create-remote|sync-to-khd` ต้องส่ง `confirm_text` = `typedConfirmText(tables)` (core/validate.js: 1 ตาราง = ชื่อตาราง, หลายตาราง = "N ตาราง") ไม่ตรง = 400 `CONFIRM_REQUIRED` — หน้าจอ `typedConfirmSwal()` (db-compare.ts)
 
+### ดึงผลงานตัวชี้วัดจาก API (JSON) เข้าตารางส่งออก (13 ธ.ค. 2569 — ผู้ใช้เลือกทีละข้อ)
+- ผู้ใช้เลือก: **เขียนลงตารางส่งออก `<table_process>` โดยตรง** (ไม่ผ่าน kpi_results — ไม่แสดงในหน้าบันทึกผลงาน/รายงาน), ตั้งค่าต่อตัวชี้วัด **super_admin เท่านั้น** (`requireSuperAdminStrict`), กดเอง + ตามเวลา (วันในสัปดาห์ + เวลา ต่อตัวชี้วัด), JSON 2 รูปแบบ, ยืนยันตัวตน none/bearer/header/query,
+  **การส่งออกปกติข้ามตัวชี้วัดที่เปิดใช้**, **ค่าว่างไม่ทับ ไม่ลบแถว**, ปีงบตามที่ API ส่งมา (ไม่มีฟิลด์ = ปีที่สั่งดึง), ดึงตามเวลาไม่ส่ง KHD ต่อ, URL https ทุกที่ + http เฉพาะเครือข่ายภายใน
+- `services/kpi-api-source.js`: ตาราง `kpi_api_sources` (indicator_id PK FK CASCADE, url, auth_type/auth_name/auth_secret_enc (bkEncrypt), json_format monthly|wide, data_path, field_map JSON, schedule_enabled/days_of_week/time_of_day, last_*) + `kpi_api_source_logs` (migrations — try แยก)
+  — `parseApiRows()` (ฟังก์ชันล้วน: เดือน 1–12/mNN/oct/ต.ค., ปี พ.ศ. 2500–2699 เท่านั้น ไม่เดาแปลง ค.ศ., รหัสหน่วยบริการเติม 0 ครบ 5 หลัก + ต้องมีใน chospital, ค่า > 100 ตัวอักษร/ไม่ใช่ตัวเลข-ข้อความ = ข้ามพร้อมนับ) → `computeResult()` เมื่อไม่ได้จับคู่ฟิลด์ผลงาน (สูตรที่ไม่อ้างปีที่แล้ว/ค่าเพิ่มเติม → สะสม = รวม → ค่าเดือนล่าสุด)
+  → `diffEntries()` อ่านแถวเดิมแล้ว INSERT แถวใหม่ / UPDATE เฉพาะช่องที่มีค่าและต่าง (ตัวเลขเทียบตามค่า) ในธุรกรรม — ตารางยังไม่มี = สร้างด้วยโครงเดียวกับ performKpiExport (DDL ก่อนธุรกรรม)
+  — `fetchApiJson()` timeout 30 วินาที, `redirect: manual` (3xx = 502), ≤ 20 MB, ≤ 50,000 แถว, http ต้อง resolve ได้ IP ภายในทุกตัว (`assertHostAllowed`) | ข้อผิดพลาดปลายทาง = 502/422 **ห้าม 401** | ค่าลับไม่ส่งกลับ (`has_secret`) — ไม่ส่งค่าลับตอนบันทึก/ทดสอบ = ใช้ค่าเดิม**เฉพาะ origin เดียวกับ URL เดิม** | รันซ้อนตัวเดียวกัน = 409 `API_SOURCE_BUSY`
+- `services/export.js` `apiSourcedIds()`: `checkKpiChanges` คืน status `api_source` (summary.api_source, ข้ามตาราง _items) และ `performKpiExport` ใส่ใน skipped (`api_source: true`) — **อย่าให้การส่งออกเขียนตารางของตัวชี้วัดนี้** | ส่ง KHD = เส้นทางเดิม (upload_excel ยังเป็น 0)
+- เส้นทาง `routes/kpi-api-sources.js` (ไม่อยู่ใน PAGE_ACCESS_RULES): GET `/kpi-api-sources` (+ `/:id`), PUT `/:id`, DELETE `/:id`, POST `/:id/preview` { year, config } (ไม่เขียน), POST `/:id/run` { year } (ต้อง is_enabled), GET `/:id/logs` | log KPI_API_SOURCE_SAVE/RUN/DELETE
+- `jobs/kpi-api-source.js` ทุก 30 วินาที ช่วง 2 นาที (`isDue()`), ล็อคด้วย `last_scheduled_at`, ปีงบ = `currentFiscalYear()`
+- หน้าจอ: `shared/api-source-editor.ts` (`<app-api-source-editor>` ใน kpi-manage, ปุ่ม `data-act="api-source"` รูปเมฆ สีฟ้า = เปิดใช้) | export-kpi card `data-card="api_source"` + สถานะแถว "ดึงจาก API" (check-summary หมวด `api_source`)
+- Test: `api/tests/kpi-api-source.test.js` (stub global.fetch — **ห้ามเรียก API จริง**), `shared/api-source-editor.spec.ts`, `export-kpi/check-summary.spec.ts`
 ### Export Scheduler (ตารางเวลา Export อัตโนมัติ)
 - ตาราง `export_schedules` — metadata schedule (name, days_of_week, time_of_day, indicator_scope, auto_sync_khd, notify_email/telegram)
 - ตาราง `export_schedule_logs` — บันทึกการรันแต่ละครั้ง (status, inserted, updated_count, unchanged, duration_ms, error_msg)

@@ -244,6 +244,12 @@
           <div class="text-3xl font-bold text-red-400 tabular-nums">{{summary.not_exported}}</div>
           <div class="text-xs text-red-400 mt-1">ปิดส่งออก KHD</div>
         </button>
+        <button *ngIf="summary.api_source > 0" type="button" data-card="api_source" class="bg-white rounded-xl p-3 border-2 text-center cursor-pointer hover:border-sky-400 transition-all"
+             [class.border-sky-400]="filterCheckStatus === 'api_source'" [class.shadow-md]="filterCheckStatus === 'api_source'"
+             (click)="setCheckFilter('api_source')" title="ดึงผลงานจาก API (JSON) เข้าตารางส่งออกโดยตรง — การส่งออกจากผลงานในระบบข้ามตัวชี้วัดนี้ (ตั้งค่าที่หน้าจัดการตัวชี้วัด)">
+          <div class="text-3xl font-bold text-sky-600 tabular-nums">{{summary.api_source}}</div>
+          <div class="text-xs text-sky-600 mt-1">ดึงจาก API</div>
+        </button>
         <button type="button" data-card="unchecked" class="bg-white rounded-xl p-3 border-2 text-center cursor-pointer hover:border-slate-400 transition-all"
              [class.border-slate-400]="filterCheckStatus === 'unchecked'" [class.shadow-md]="filterCheckStatus === 'unchecked'"
              (click)="setCheckFilter('unchecked')">
@@ -475,6 +481,9 @@
                         <div class="text-[10px] text-gray-400">{{chk.hospcode_count}} หน่วยบริการ</div>
                       } @else if (chk.status === 'no_data') {
                         <span class="text-xs font-bold text-gray-400"><i class="fas fa-minus-circle me-0.5"></i>ไม่มีข้อมูลในปีนี้</span>
+                      } @else if (chk.status === 'api_source') {
+                        <span class="text-xs font-bold text-sky-600" data-status="api_source"><i class="fas fa-cloud-arrow-down me-0.5"></i>ดึงจาก API</span>
+                        <div class="text-[10px] text-gray-400">ไม่ส่งออกจากผลงานในระบบ — ตั้งค่า/ดึงที่หน้าจัดการตัวชี้วัด</div>
                       } @else if (chk.status === 'invalid_name') {
                         <span class="text-xs font-bold text-red-500"><i class="fas fa-times-circle me-0.5"></i>ชื่อตารางไม่ถูกต้อง</span>
                       }

@@ -564,6 +564,7 @@ export class ExportKpiComponent implements OnInit, OnDestroy {
             ${row('ข้อมูลล่าสุดแล้ว', all.up_to_date, '#16a34a', all.tables.up_to_date)}
             ${row('ไม่มีข้อมูล', all.no_data, '#9ca3af', all.tables.no_data)}
             ${all.not_exported ? row('ปิดส่งออก KHD (ไม่ตรวจ)', all.not_exported, '#dc2626') : ''}
+            ${all.api_source ? row('ดึงจาก API (ไม่ส่งออกจากผลงานในระบบ)', all.api_source, '#0284c7') : ''}
             ${all.unchecked ? row('ยังไม่ตรวจสอบ', all.unchecked, '#64748b') : ''}
           </table>
         </div>`,

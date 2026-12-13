@@ -1129,6 +1129,48 @@ const migrationsReady = (async () => {
                 INDEX idx_dept_change_user (user_id, status),
                 INDEX idx_dept_change_status (status, requested_at)
             ) COMMENT 'คำขอเปลี่ยนกลุ่มงาน (กลุ่มงานหลัก) — super_admin อนุมัติ'`);
+            // ดึงผลงานตัวชี้วัดจาก API (JSON) เข้าตารางส่งออกโดยตรง (13 ธ.ค. 2569) — services/kpi-api-source.js (try แยก: ล้มไม่กระทบ migration อื่น)
+            try {
+            await db.query(`CREATE TABLE IF NOT EXISTS kpi_api_sources (
+                indicator_id INT NOT NULL PRIMARY KEY,
+                is_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                url VARCHAR(1000) NOT NULL,
+                auth_type VARCHAR(10) NOT NULL DEFAULT 'none',
+                auth_name VARCHAR(100) NULL,
+                auth_secret_enc TEXT NULL,
+                json_format VARCHAR(10) NOT NULL DEFAULT 'monthly',
+                data_path VARCHAR(200) NULL,
+                field_map TEXT NULL,
+                schedule_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                days_of_week VARCHAR(20) NULL,
+                time_of_day VARCHAR(5) NULL,
+                last_scheduled_at DATETIME NULL,
+                last_run_at DATETIME NULL,
+                last_status VARCHAR(10) NULL,
+                last_message VARCHAR(500) NULL,
+                last_count INT NULL,
+                updated_by INT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT fk_kpi_api_sources_ind FOREIGN KEY (indicator_id) REFERENCES kpi_indicators(id) ON DELETE CASCADE
+            ) COMMENT 'ตั้งค่าดึงผลงานตัวชี้วัดจาก API (JSON) เข้าตารางส่งออก'`);
+            await db.query(`CREATE TABLE IF NOT EXISTS kpi_api_source_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                indicator_id INT NOT NULL,
+                run_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                trigger_type VARCHAR(10) NOT NULL,
+                status VARCHAR(10) NOT NULL,
+                year_bh VARCHAR(4) NULL,
+                rows_in INT NOT NULL DEFAULT 0,
+                inserted INT NOT NULL DEFAULT 0,
+                updated_count INT NOT NULL DEFAULT 0,
+                unchanged INT NOT NULL DEFAULT 0,
+                skipped_json VARCHAR(500) NULL,
+                error_msg VARCHAR(1000) NULL,
+                duration_ms INT NOT NULL DEFAULT 0,
+                user_id INT NULL,
+                INDEX idx_api_log_ind (indicator_id, id)
+            ) COMMENT 'ประวัติการดึงผลงานจาก API'`);
+            } catch (e) { console.error('[migration] kpi_api_sources:', e.message); }
             // สำเนาสถานะรายงาน KHD (ความพร้อมของตัวชี้วัด — อ่าน KHD วันละครั้ง/กดปุ่ม ไม่อ่านทุกคำขอ)
             await db.query(`CREATE TABLE IF NOT EXISTS khd_reports_snapshot (
                 report_id INT PRIMARY KEY,

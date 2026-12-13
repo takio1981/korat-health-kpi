@@ -3,7 +3,7 @@
 // ตัวชี้วัดที่ปิดส่ง KHD (upload_excel = 1 — ไม่ถูกตรวจ) นับเป็น "ยังไม่ตรวจสอบ" แต่ตัวกรอง "ไม่มีข้อมูล" แสดงรวมไว้, invalid_name ไม่อยู่ใน card ใดเลย
 // → กติกาเดียว: card และตัวกรองใช้ checkCategoryOf() ตัวเดียวกัน นับต่อ "ตัวชี้วัด" บนรายการที่ผ่านตัวกรองอื่นแล้ว (ก่อนกรองสถานะตรวจสอบ)
 
-export type CheckCategory = 'has_changes' | 'up_to_date' | 'no_data' | 'not_exported' | 'unchecked';
+export type CheckCategory = 'has_changes' | 'up_to_date' | 'no_data' | 'not_exported' | 'api_source' | 'unchecked';
 /** ค่าของตัวกรองสถานะตรวจสอบ — '' = ทั้งหมด */
 export type CheckFilter = '' | CheckCategory;
 
@@ -15,14 +15,16 @@ export interface CheckSummary {
   up_to_date: number;
   no_data: number;
   not_exported: number;
+  /** ดึงผลงานจาก API (JSON) เข้าตารางส่งออกโดยตรง — การส่งออกปกติข้าม (13 ธ.ค. 2569) */
+  api_source: number;
   unchecked: number;
   /** จำนวนตาราง (table_process ไม่ซ้ำ) ต่อกลุ่ม — แสดงประกอบเมื่อหลายตัวชี้วัดใช้ตารางเดียวกัน */
-  tables: Record<'total' | 'has_changes' | 'up_to_date' | 'no_data' | 'not_exported' | 'unchecked', number>;
+  tables: Record<'total' | 'has_changes' | 'up_to_date' | 'no_data' | 'not_exported' | 'api_source' | 'unchecked', number>;
 }
 
 export const EMPTY_SUMMARY: CheckSummary = {
-  total: 0, has_changes: 0, data_changes: 0, up_to_date: 0, no_data: 0, not_exported: 0, unchecked: 0,
-  tables: { total: 0, has_changes: 0, up_to_date: 0, no_data: 0, not_exported: 0, unchecked: 0 },
+  total: 0, has_changes: 0, data_changes: 0, up_to_date: 0, no_data: 0, not_exported: 0, api_source: 0, unchecked: 0,
+  tables: { total: 0, has_changes: 0, up_to_date: 0, no_data: 0, not_exported: 0, api_source: 0, unchecked: 0 },
 };
 
 const tpOf = (ind: any) => String(ind?.table_process || '').trim().replace(/-/g, '_').toLowerCase();
@@ -38,6 +40,7 @@ export function checkCategoryOf(ind: any, chk: any): CheckCategory {
   if (!chk) return 'unchecked';
   if (chk.status === 'has_changes') return 'has_changes';
   if (chk.status === 'up_to_date') return 'up_to_date';
+  if (chk.status === 'api_source') return 'api_source';
   return 'no_data';
 }
 
@@ -45,10 +48,10 @@ export function matchCheckFilter(ind: any, chk: any, filter: CheckFilter): boole
   return !filter || checkCategoryOf(ind, chk) === filter;
 }
 
-/** นับต่อตัวชี้วัดบน list (รายการที่ผ่านตัวกรองอื่นแล้ว) — ผลรวม 5 กลุ่ม = total เสมอ */
+/** นับต่อตัวชี้วัดบน list (รายการที่ผ่านตัวกรองอื่นแล้ว) — ผลรวม 6 กลุ่ม = total เสมอ */
 export function summarizeCheck(list: any[], statusOf: (id: number) => any): CheckSummary {
   const s: CheckSummary = { ...EMPTY_SUMMARY, tables: { ...EMPTY_SUMMARY.tables } };
-  const tableSets: Record<string, Set<string>> = { total: new Set(), has_changes: new Set(), up_to_date: new Set(), no_data: new Set(), not_exported: new Set(), unchecked: new Set() };
+  const tableSets: Record<string, Set<string>> = { total: new Set(), has_changes: new Set(), up_to_date: new Set(), no_data: new Set(), not_exported: new Set(), api_source: new Set(), unchecked: new Set() };
   const changeByTable = new Map<string, number>();
   for (const ind of list || []) {
     const chk = statusOf(ind.id);

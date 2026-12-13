@@ -229,6 +229,11 @@ function applyApprovedOnly(dataMap, approved, dynFieldKeys = []) {
     }
 }
 
+// ตัวชี้วัดที่ตั้งดึงผลงานจาก API (JSON) เข้าตารางส่งออกโดยตรง (13 ธ.ค. 2569 — services/kpi-api-source.js) — การส่งออกปกติข้ามตัวนี้ ไม่งั้นเขียนทับค่าจาก API
+async function apiSourcedIds(q) {
+    try { const [r] = await q.query('SELECT indicator_id FROM kpi_api_sources WHERE is_enabled = 1'); return new Set(r.map(x => Number(x.indicator_id))); } catch (e) { return new Set(); }
+}
+
 async function checkKpiChanges(year_bh, indicator_ids, opts = {}) {
     if (!year_bh || !/^\d{4}$/.test(year_bh)) {
         return { success: false, message: 'กรุณาระบุปีงบประมาณ (year_bh) เป็นตัวเลข 4 หลัก' };
@@ -253,8 +258,10 @@ async function checkKpiChanges(year_bh, indicator_ids, opts = {}) {
 
         const months = ['m10', 'm11', 'm12', 'm01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09'];
         const results = [];
+        const apiIds = await apiSourcedIds(db);
 
         for (const indicator of indicators) {
+            if (apiIds.has(Number(indicator.id))) { results.push({ id: indicator.id, status: 'api_source', has_data: false, new_count: 0, changed_count: 0, unchanged_count: 0, no_data: false }); continue; }
             let tableName = indicator.table_process.trim().replace(/-/g, '_');
             if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(tableName)) {
                 results.push({ id: indicator.id, status: 'invalid_name', has_data: false, new_count: 0, changed_count: 0, unchanged_count: 0, no_data: true });
@@ -517,7 +524,7 @@ async function checkKpiChanges(year_bh, indicator_ids, opts = {}) {
         // ตารางรายละเอียดข้อย่อย/กิจกรรม (Export 3 ระดับ) — มีการเปลี่ยนแปลงเฉพาะในตารางนี้ก็ถือว่า has_changes
         for (const r of results) {
             const ind = indicators.find(i => i.id === r.id);
-            if (!ind || Number(ind.export_items) !== 1 || r.status === 'invalid_name') continue;
+            if (!ind || Number(ind.export_items) !== 1 || r.status === 'invalid_name' || r.status === 'api_source') continue;
             const name = itemsTableName(ind.table_process.trim().replace(/-/g, '_'));
             if (!name) continue;
             const rows = await buildItemExportRows(db, ind, year_bh);
@@ -536,7 +543,7 @@ async function checkKpiChanges(year_bh, indicator_ids, opts = {}) {
             check_date: new Date().toISOString(),
             year_bh,
             policy, // กติกาการส่ง KHD ที่ใช้ตรวจ (approved_only | all)
-            summary: { total: results.length, with_data: totalWithData, has_changes: totalChanges, up_to_date: totalUpToDate, no_data: totalNoData },
+            summary: { total: results.length, with_data: totalWithData, has_changes: totalChanges, up_to_date: totalUpToDate, no_data: totalNoData, api_source: results.filter(r => r.status === 'api_source').length },
             details: results
         };
     } catch (err) {
@@ -618,8 +625,10 @@ async function performKpiExport(year_bh, indicator_ids, userId, meta = {}) {
         };
 
         const months = ['m10', 'm11', 'm12', 'm01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09'];
+        const apiIds = await apiSourcedIds(conn);
 
         for (const indicator of indicators) {
+            if (apiIds.has(Number(indicator.id))) { skipped.push({ id: indicator.id, name: indicator.kpi_indicators_name, table_process: indicator.table_process, reason: 'ดึงผลงานจาก API (ตั้งค่าที่หน้าจัดการตัวชี้วัด) — ไม่ส่งออกจากผลงานในระบบ', api_source: true }); continue; }
             // Sanitize table name (export ใช้ชื่อ table_process ตรงๆ, form builder ใช้ form_ prefix)
             let tableName = indicator.table_process.trim().replace(/-/g, '_');
             if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(tableName)) {

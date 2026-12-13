@@ -9,6 +9,8 @@ describe('check-summary', () => {
     expect(checkCategoryOf({}, { status: 'up_to_date' })).toBe('up_to_date');
     expect(checkCategoryOf({}, { status: 'no_data' })).toBe('no_data');
     expect(checkCategoryOf({}, { status: 'invalid_name' })).toBe('no_data');
+    expect(checkCategoryOf({}, { status: 'api_source' })).toBe('api_source');   // ดึงผลงานจาก API (13 ธ.ค. 2569)
+    expect(matchCheckFilter({}, { status: 'api_source' }, 'api_source')).toBe(true);
     expect(matchCheckFilter({}, undefined, '')).toBe(true);
     expect(matchCheckFilter({}, undefined, 'no_data')).toBe(false); // เดิมตัวชี้วัดที่ไม่มีผลตรวจไปอยู่ในตัวกรองไม่มีข้อมูล
   });

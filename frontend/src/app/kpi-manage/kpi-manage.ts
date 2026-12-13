@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../services/auth';
 import { FormBuilderComponent } from '../form-builder/form-builder';
+import { ApiSourceEditorComponent } from '../shared/api-source-editor';
 import { getCurrentFiscalYear } from '../shared/fiscal-year.util';
 import { validateFormula, evaluateFormula, usesPrevYear, usesBase, formulaVarNames, isValidVarKey, FORMULA_FUNCTIONS, normalizeQuarterMode, quarterResultFormula } from '../shared/kpi-formula';
 import { parseCustomVars } from '../shared/custom-vars';
@@ -81,11 +82,14 @@ const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 
 @Component({
   selector: 'app-kpi-manage',
   standalone: true,
-  imports: [CommonModule, FormsModule, FormBuilderComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent],
+  imports: [CommonModule, FormsModule, FormBuilderComponent, ApiSourceEditorComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent],
   templateUrl: './kpi-manage.html'
 })
 export class KpiManageComponent implements OnInit {
   @ViewChild('formBuilder') formBuilder?: FormBuilderComponent;
+  @ViewChild('apiSource') apiSource?: ApiSourceEditorComponent;
+  /** ตั้งค่าดึงผลงานจาก API (JSON) ต่อตัวชี้วัด (13 ธ.ค. 2569 — super_admin) indicator_id → config */
+  apiSources = new Map<number, any>();
   private authService = inject(AuthService);
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
@@ -266,6 +270,7 @@ export class KpiManageComponent implements OnInit {
     const role = this.authService.getUserRole();
     this.isAdmin = role === 'admin_ssj' || role === 'super_admin';
     this.isSuperAdmin = role === 'super_admin';
+    this.loadApiSources();
     this.canAddData = this.authService.canPerformAction('kpi-manage', 'add');
     this.canEditData = this.authService.canPerformAction('kpi-manage', 'edit');
     this.loadZoneCodes();
@@ -806,6 +811,28 @@ export class KpiManageComponent implements OnInit {
       return;
     }
     this.formBuilder?.openForIndicator(item);
+  }
+
+  /** โหลดรายการตั้งค่าดึงผลงานจาก API (super_admin) — ใช้ระบายสีปุ่ม */
+  loadApiSources() {
+    if (!this.isSuperAdmin) return;
+    this.authService.apiGet('/kpi-api-sources').subscribe({
+      next: (res) => { this.apiSources = new Map((res?.data || []).map((c: any) => [Number(c.indicator_id), c])); this.cdr.markForCheck(); },
+      error: () => { /* ไม่มีสิทธิ์/ยังไม่มีตาราง = ไม่แสดงสถานะ */ },
+    });
+  }
+
+  openApiSource(item: any) {
+    if (!item?.table_process) {
+      Swal.fire({ icon: 'warning', title: 'ยังไม่ได้กำหนดชื่อตาราง', text: 'กรุณากำหนด "ชื่อตาราง (table_process)" ก่อน จึงจะตั้งค่าดึงผลงานจาก API ได้', confirmButtonText: 'ตกลง' });
+      return;
+    }
+    this.apiSource?.open(item);
+  }
+
+  onApiSourceChanged(ev: { indicator_id: number; config: any }) {
+    if (ev.config) this.apiSources.set(ev.indicator_id, ev.config); else this.apiSources.delete(ev.indicator_id);
+    this.apiSources = new Map(this.apiSources); this.cdr.markForCheck();
   }
 
   loadSubList(indicatorId: number) {

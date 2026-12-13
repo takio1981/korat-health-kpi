@@ -4,6 +4,11 @@
 
 ---
 
+## 2569-12-13 — ฟีเจอร์ใหม่: ดึงผลงานตัวชี้วัดจาก API (JSON) เข้าตารางส่งออก (ผู้ใช้สั่ง)
+- **คำสั่ง:** "ต้องการปรับให้สามารถตั้งค่ารับข้อมูลผลงานตัวชี้วัดจาก api แบบ json เข้ามาในตารางส่งออก สำหรับข้อที่ต้องการดึงข้อมูลผลงานจาก api json"
+- **ผู้ใช้เลือก (ถาม 3 รอบ):** ลงตารางส่งออกตรง / ตั้งค่าต่อตัวชี้วัด super_admin / กดเอง + ตามเวลา (วัน + เวลา ต่อตัวชี้วัด) / JSON 2 รูปแบบ / การส่งออกปกติข้ามตัวนี้ / ค่าว่างไม่ทับ ไม่ลบแถว / ยืนยันตัวตนทั้ง 4 แบบ / ไม่ส่ง KHD ต่อ / ปีงบตามที่ API ส่งมา / https ทุกที่ + http เฉพาะเครือข่ายภายใน
+- **ทำ:** services/kpi-api-source.js + routes/kpi-api-sources.js + jobs/kpi-api-source.js + ตาราง kpi_api_sources/kpi_api_source_logs, export.js ข้ามตัวชี้วัดที่เปิดใช้ (สถานะ api_source), หน้าต่าง shared/api-source-editor.ts ในหน้าจัดการตัวชี้วัด, card "ดึงจาก API" ในหน้าจัดการข้อมูล KPI
+- **ทดสอบ:** api/tests/kpi-api-source.test.js 14 กรณี (stub fetch — ไม่เรียกเครือข่ายจริง) + spec หน้าจอ — route inventory เพิ่ม 7 เส้นทาง
 ## 2569-12-13 — ชุดทดสอบ error-monitoring ส่งแจ้งเตือน LINE/Telegram จริง (ผู้ใช้สั่งให้ mock)
 - **พบ:** รัน `npm test` แต่ละรอบ `tests/error-monitoring.test.js` ทำให้ captureError ส่ง LINE 6 + Telegram 3 ข้อความจริง (ฐานทดสอบมีโทเคนจริง) — ระบุด้วยตัวดัก fetch ที่บันทึกชื่อชุดทดสอบ
 - **แก้:** `jest.mock('../core/notify')` (sendTelegramDirect/sendLineMulticast/sendLineDirect/sendLineToUser/sendMail/notifyAdmins) ก่อน require — รันทั้งชุดด้วยตัวดัก: LINE/Telegram ส่งออก 0 ครั้ง, API 887/887
