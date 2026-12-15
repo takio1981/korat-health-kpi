@@ -332,10 +332,11 @@ export class AuthService {
     return this.http.get(`${this.apiUrl}/users`, { headers });
   }
 
-  getUserStats(): Observable<any> {
+  /** params = ตัวกรองช่วงวันที่ลงทะเบียน/อนุมัติ (date_field, date_from, date_to — 15 ธ.ค. 2569) */
+  getUserStats(params: Record<string, string> = {}): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    return this.http.get(`${this.apiUrl}/users/stats`, { headers });
+    return this.http.get(`${this.apiUrl}/users/stats`, { headers, params });
   }
 
   getDepartments(): Observable<any> {

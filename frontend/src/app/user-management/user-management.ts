@@ -11,6 +11,7 @@ import { RoleRequestAdminComponent, ROLE_ON_BEHALF } from '../shared/role-reques
 import { DeptChangeAdminComponent } from '../shared/dept-change-admin';
 import { roleRequestLabel } from '../shared/my-role-request';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
+import { UserDateFilter, USER_DATE_FIELDS, inUserDateRange, isUserDateFilterActive, userDateFilterError, userDateQuery, thaiDateTime, thaiMonthLabel, durationText } from '../shared/user-dates';
 
 interface UsersFieldDiff { field: string; khd_field?: string; local_value: any; khd_value: any; }
 interface UsersSyncMappingRow { field: string; khd_field: string; excluded: boolean; }
@@ -97,7 +98,24 @@ export class UserManagementComponent implements OnInit {
     byDistrict: { distid: string; distname: string; count: number }[];
     byHospital: { hospcode: string; hosname: string; hostype: string; distname: string; count: number }[];
     byDept: { dept_id: number; dept_name: string; count: number }[];
+    monthly?: { ym: string; registered: number; approved: number }[];
+    wait?: { count: number; avg_min: number | null; median_min: number | null; max_min: number | null; min_min: number | null; instant: number; pending_count: number; pending_oldest_min: number | null };
+    dateCoverage?: { total: number; reg_known: number; reg_unknown: number; appr_known: number; appr_unknown: number };
+    dateFilter?: any;
   } | null = null;
+
+  // === วันที่ลงทะเบียน / อนุมัติ (15 ธ.ค. 2569) ===
+  readonly USER_DATE_FIELDS = USER_DATE_FIELDS;
+  readonly thaiDateTime = thaiDateTime;
+  readonly thaiMonthLabel = thaiMonthLabel;
+  readonly durationText = durationText;
+  /** ตัวกรองช่วงวันที่ของแท็บสถิติ (กำลังแก้ไข) / ที่ใช้กับผลสถิติที่แสดงอยู่ (ใช้กรองรายชื่อเจาะลึกให้ตรงกับการ์ด) */
+  statsDate: UserDateFilter = { field: '', from: '', to: '' };
+  appliedStatsDate: UserDateFilter = { field: '', from: '', to: '' };
+  get statsDateActive(): boolean { return isUserDateFilterActive(this.appliedStatsDate); }
+  /** แท่งกราฟรายเดือน — คำนวณตอนโหลด (ไม่ใช่ getter) */
+  monthlyBars: { ym: string; label: string; registered: number; approved: number; regPct: number; apprPct: number }[] = [];
+  monthlyMax = 0;
 
   // === Drill-down filter จาก stats tab ===
   drillLabel: string = '';
@@ -217,7 +235,7 @@ export class UserManagementComponent implements OnInit {
         case 'status': return this.matchStatusFilter(user, this.activeDrillValue);
         default: return false;
       }
-    }).sort((a, b) => ((a.firstname || '') + (a.lastname || '')).localeCompare((b.firstname || '') + (b.lastname || ''), 'th'));
+    }).filter(user => inUserDateRange(user, this.appliedStatsDate)).sort((a, b) => ((a.firstname || '') + (a.lastname || '')).localeCompare((b.firstname || '') + (b.lastname || ''), 'th'));
   }
 
   get drillPct(): number {
@@ -354,16 +372,43 @@ export class UserManagementComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
+  onStatsDateChange() {
+    const err = userDateFilterError(this.statsDate);
+    if (err) { this.toast.warning(err, 'ตัวกรองวันที่'); return; }
+    this.loadStats();
+  }
+
+  clearStatsDate() {
+    this.statsDate = { field: '', from: '', to: '' };
+    this.loadStats();
+  }
+
   loadStats() {
     this.statsLoading = true;
-    this.authService.getUserStats().subscribe({
+    const applied: UserDateFilter = userDateFilterError(this.statsDate) ? { field: '', from: '', to: '' } : { ...this.statsDate };
+    this.authService.getUserStats(userDateQuery(applied)).subscribe({
       next: (res) => {
-        if (res.success) { this.stats = res; }
+        if (res.success) {
+          this.stats = res;
+          this.appliedStatsDate = isUserDateFilterActive(applied) ? applied : { field: '', from: '', to: '' };
+          this.buildMonthlyBars();
+        }
         this.statsLoading = false;
         this.cdr.detectChanges();
       },
       error: () => { this.statsLoading = false; this.cdr.detectChanges(); }
     });
+  }
+
+  buildMonthlyBars() {
+    const rows = this.stats?.monthly || [];
+    this.monthlyMax = rows.reduce((m, r) => Math.max(m, Number(r.registered) || 0, Number(r.approved) || 0), 0);
+    const pct = (n: number) => this.monthlyMax > 0 ? Math.round((n / this.monthlyMax) * 100) : 0;
+    this.monthlyBars = rows.map(r => ({
+      ym: r.ym, label: thaiMonthLabel(r.ym),
+      registered: Number(r.registered) || 0, approved: Number(r.approved) || 0,
+      regPct: pct(Number(r.registered) || 0), apprPct: pct(Number(r.approved) || 0),
+    }));
   }
 
   getRoleLabel(role: string): string {
@@ -1076,6 +1121,10 @@ export class UserManagementComponent implements OnInit {
   syncResult: any = null;
   syncListFiltered: any[] = [];
   syncFilter: string = '';
+  /** ตัวกรองช่วงวันที่ลงทะเบียน/อนุมัติ (15 ธ.ค. 2569) — เปลี่ยนแล้วเลือก sync ตามผลกรอง (เฉพาะสถานะต่างกัน/เฉพาะ Local) */
+  syncDate: UserDateFilter = { field: '', from: '', to: '' };
+  get syncDateActive(): boolean { return isUserDateFilterActive(this.syncDate) && !userDateFilterError(this.syncDate); }
+  syncDateMatched = 0;
   syncSelected: Set<string> = new Set<string>();
   private _syncAllList: any[] = [];
 
@@ -1095,6 +1144,7 @@ export class UserManagementComponent implements OnInit {
     this.syncActiveTab = 'compare';
     this.expandedSyncUser = null;
     this.structureResult = null;
+    this.syncDate = { field: '', from: '', to: '' };
     this.mappingRows = [];
     this.reloadSyncCompare();
   }
@@ -1130,9 +1180,7 @@ export class UserManagementComponent implements OnInit {
             ...(res.local_only || []).map((u: any) => ({ ...u, _syncStatus: 'local_only' })),
             ...(res.khd_only || []).map((u: any) => ({ ...u, _syncStatus: 'khd_only' }))
           ];
-          for (const u of this._syncAllList) {
-            if (u._syncStatus === 'different' || u._syncStatus === 'local_only') this.syncSelected.add(u.username);
-          }
+          this.reselectSyncByDate();
           this.buildSyncList();
         }
         this.cdr.detectChanges();
@@ -1374,10 +1422,33 @@ export class UserManagementComponent implements OnInit {
   }
 
   buildSyncList() {
-    this.syncListFiltered = this.syncFilter
-      ? this._syncAllList.filter(u => u._syncStatus === this.syncFilter)
-      : this._syncAllList;
+    const dateOn = this.syncDateActive;
+    this.syncListFiltered = this._syncAllList.filter(u =>
+      (!this.syncFilter || u._syncStatus === this.syncFilter) && (!dateOn || inUserDateRange(u, this.syncDate)));
+    this.syncDateMatched = dateOn ? this._syncAllList.filter(u => inUserDateRange(u, this.syncDate)).length : 0;
     this.cdr.detectChanges();
+  }
+
+  /** เปลี่ยนตัวกรองวันที่ = เลือก sync ใหม่ตามผลกรอง: ผู้ใช้ในช่วงวันที่ที่สถานะต่างกัน/เฉพาะ Local (ไม่มีตัวกรอง = ทุกคนที่ต่างกัน/เฉพาะ Local แบบเดิม) */
+  onSyncDateChange() {
+    const err = userDateFilterError(this.syncDate);
+    if (err) { this.toast.warning(err, 'ตัวกรองวันที่'); return; }
+    this.reselectSyncByDate();
+    this.buildSyncList();
+  }
+
+  clearSyncDate() {
+    this.syncDate = { field: '', from: '', to: '' };
+    this.reselectSyncByDate();
+    this.buildSyncList();
+  }
+
+  reselectSyncByDate() {
+    const dateOn = this.syncDateActive;
+    this.syncSelected.clear();
+    for (const u of this._syncAllList) {
+      if ((u._syncStatus === 'different' || u._syncStatus === 'local_only') && (!dateOn || inUserDateRange(u, this.syncDate))) this.syncSelected.add(u.username);
+    }
   }
 
   toggleSyncUser(username: string) {

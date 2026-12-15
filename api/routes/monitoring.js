@@ -10,6 +10,7 @@ const { apiRouter } = require('../core/router');
 const { authenticateToken, isAnyAdmin, isSuperAdmin } = require('../core/auth');
 const { captureError } = require('../core/errors');
 const { onlineUsersScope } = require('../services/online-users');
+const { parseUserDateFilter, userDateClause, waitStats } = require('../services/user-dates');
 
 // --- Log Management ---
 apiRouter.get('/logs/backup', authenticateToken, isSuperAdmin, async (req, res) => {
@@ -77,6 +78,8 @@ apiRouter.get('/users', authenticateToken, isAnyAdmin, async (req, res) => {
                    u.active_session_id, u.session_started_at, u.last_seen_at, u.last_seen_ip,
                    u.can_edit_actual, u.can_edit_target,
                    u.line_user_id, u.notif_line_enabled,
+                   DATE_FORMAT(u.registered_at, '%Y-%m-%d %H:%i:%s') AS registered_at,
+                   DATE_FORMAT(u.approved_at, '%Y-%m-%d %H:%i:%s') AS approved_at,
                    d.dept_name, h.hosname, dist.distname,
                    approver.firstname AS approved_by_name, approver.lastname AS approved_by_lastname,
                    (SELECT GROUP_CONCAT(d2.dept_name ORDER BY d2.dept_name SEPARATOR ', ') FROM user_departments ud JOIN departments d2 ON d2.id = ud.dept_id
@@ -147,6 +150,25 @@ apiRouter.get('/users/stats', authenticateToken, isAnyAdmin, async (req, res) =>
 
         const join = `FROM users u LEFT JOIN chospital h ON u.hospcode = h.hoscode LEFT JOIN co_district dist ON dist.distid = h.distid LEFT JOIN departments d ON u.dept_id = d.id`;
 
+        // ความครบของวันที่ (ขอบเขตผู้เรียก ไม่ขึ้นกับตัวกรองวันที่ — 15 ธ.ค. 2569)
+        const scopeWhere = where, scopeParams = [...params];
+        const [cov] = await db.query(`
+            SELECT COUNT(*) AS total,
+              SUM(u.registered_at IS NOT NULL) AS reg_known,
+              SUM(u.registered_at IS NULL) AS reg_unknown,
+              SUM(u.is_approved = 1 AND u.approved_at IS NOT NULL) AS appr_known,
+              SUM(u.is_approved = 1 AND u.approved_at IS NULL) AS appr_unknown
+            ${join} ${scopeWhere}`, scopeParams);
+
+        // ตัวกรองช่วงวันที่ลงทะเบียน/อนุมัติ — มีผลกับการ์ด กล่องสถิติ กราฟรายเดือน และระยะเวลารออนุมัติ
+        const dateFilter = parseUserDateFilter(req.query);
+        if (dateFilter && dateFilter.error) return res.status(400).json({ success: false, message: dateFilter.error });
+        if (dateFilter) {
+            const dc = userDateClause(dateFilter);
+            where = (where ? where : 'WHERE 1 = 1') + dc.sql;
+            params = params.concat(dc.params);
+        }
+
         // 1. Summary totals
         const [summary] = await db.query(`
             SELECT
@@ -187,13 +209,40 @@ apiRouter.get('/users/stats', authenticateToken, isAnyAdmin, async (req, res) =>
             GROUP BY d.id, d.dept_name ORDER BY count DESC
         `, params);
 
+        // 6. รายเดือน — นับในกลุ่มผู้ใช้ชุดเดียวกับการ์ด: ลงทะเบียนตามเดือนของ registered_at, อนุมัติตามเดือนของ approved_at
+        const [regMonths] = await db.query(`
+            SELECT DATE_FORMAT(u.registered_at, '%Y-%m') AS ym, COUNT(*) AS n
+            ${join} ${where ? where + ' AND' : 'WHERE'} u.registered_at IS NOT NULL GROUP BY ym`, params);
+        const [apprMonths] = await db.query(`
+            SELECT DATE_FORMAT(u.approved_at, '%Y-%m') AS ym, COUNT(*) AS n
+            ${join} ${where ? where + ' AND' : 'WHERE'} u.is_approved = 1 AND u.approved_at IS NOT NULL GROUP BY ym`, params);
+        const monthMap = new Map();
+        for (const r of regMonths) monthMap.set(r.ym, { ym: r.ym, registered: Number(r.n), approved: 0 });
+        for (const r of apprMonths) {
+            const m = monthMap.get(r.ym) || { ym: r.ym, registered: 0, approved: 0 };
+            m.approved = Number(r.n); monthMap.set(r.ym, m);
+        }
+        const monthly = [...monthMap.values()].sort((a, b) => a.ym.localeCompare(b.ym));
+
+        // 7. ระยะเวลารออนุมัติ (นาที) — เฉพาะผู้ที่มีทั้ง 2 วันที่; สร้างพร้อมอนุมัติ = instant ไม่นับในค่าเฉลี่ย
+        const [waitRows] = await db.query(`
+            SELECT TIMESTAMPDIFF(MINUTE, u.registered_at, u.approved_at) AS minutes, (u.approved_at = u.registered_at) AS instant
+            ${join} ${where ? where + ' AND' : 'WHERE'} u.is_approved = 1 AND u.registered_at IS NOT NULL AND u.approved_at IS NOT NULL`, params);
+        const [pendRows] = await db.query(`
+            SELECT TIMESTAMPDIFF(MINUTE, u.registered_at, NOW()) AS minutes
+            ${join} ${where ? where + ' AND' : 'WHERE'} u.is_approved = 0 AND u.registered_at IS NOT NULL`, params);
+
         res.json({
             success: true,
             summary: summary[0],
             byRole,
             byDistrict,
             byHospital,
-            byDept
+            byDept,
+            monthly,
+            wait: waitStats(waitRows, pendRows),
+            dateCoverage: Object.fromEntries(Object.entries(cov[0] || {}).map(([k, v]) => [k, Number(v) || 0])),
+            dateFilter: dateFilter || null
         });
     } catch (e) {
         res.status(500).json({ success: false, message: e.message });

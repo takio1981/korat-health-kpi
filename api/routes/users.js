@@ -52,8 +52,8 @@ apiRouter.post('/users', authenticateToken, requireAction('users', 'add'), async
         const autoApprove = user.role === 'super_admin' ? 1 : 0;
         const approvedBy = autoApprove ? user.userId : null;
         const [result] = await db.query(
-            'INSERT INTO users (username, password_hash, role, dept_id, firstname, lastname, hospcode, phone, email, cid, is_approved, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [username, hashedPassword, finalRole, finalDeptId, firstname, lastname, hospcode, phone, email || null, hashedCid, autoApprove, approvedBy]
+            'INSERT INTO users (username, password_hash, role, dept_id, firstname, lastname, hospcode, phone, email, cid, is_approved, approved_by, registered_at, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), IF(? = 1, NOW(), NULL))',
+            [username, hashedPassword, finalRole, finalDeptId, firstname, lastname, hospcode, phone, email || null, hashedCid, autoApprove, approvedBy, autoApprove]
         );
 
         await db.query(

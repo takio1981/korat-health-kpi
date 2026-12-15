@@ -111,7 +111,7 @@ async function recordRegistration(userId, source) {
  */
 async function approveUser(target, { approverId = null, approverDeptId = null, ip = null, auto = false } = {}) {
     const userId = target.id;
-    await db.query('UPDATE users SET is_approved = 1, approved_by = ? WHERE id = ? AND is_approved = 0', [approverId, userId]);
+    await db.query('UPDATE users SET is_approved = 1, approved_by = ?, approved_at = NOW() WHERE id = ? AND is_approved = 0', [approverId, userId]);
 
     await db.query(
         'INSERT INTO system_logs (user_id, dept_id, action_type, table_name, record_id, new_value, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?)',

@@ -2024,7 +2024,7 @@ apiRouter.post('/register', loginIpLimiter, loginLimiter, async (req, res) => {
 
         // บันทึกผู้ใช้ is_approved = 0 (รอการอนุมัติ)
         const [result] = await db.query(
-            'INSERT INTO users (username, password_hash, role, dept_id, firstname, lastname, hospcode, phone, email, cid, is_approved) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+            'INSERT INTO users (username, password_hash, role, dept_id, firstname, lastname, hospcode, phone, email, cid, is_approved, registered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW())',
             [username, hashedPassword, finalRole, dept_id || null, firstname, lastname, hospcode, cleanPhone, email || null, hashedCid]
         );
         await recordRegistration(result.insertId, 'self_register');   // จุดเริ่มนับเวลาอนุมัติอัตโนมัติ (13 พ.ย. 2569)

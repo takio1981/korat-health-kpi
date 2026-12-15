@@ -1185,6 +1185,14 @@ const migrationsReady = (async () => {
             console.error('⚠️ KHD sync history tables error:', e.message);
         }
 
+        // วันที่ลงทะเบียน / วันที่อนุมัติของผู้ใช้ (15 ธ.ค. 2569) — ผู้ใช้เดิมเติมจากหลักฐานจริงเท่านั้น (ไม่มีหลักฐาน = NULL "ไม่มีข้อมูล")
+        try { await db.query('ALTER TABLE users ADD COLUMN registered_at DATETIME NULL COMMENT "วันที่ลงทะเบียน/สร้างบัญชี"'); } catch (e) {}
+        try { await db.query('ALTER TABLE users ADD COLUMN approved_at DATETIME NULL COMMENT "วันที่อนุมัติบัญชี"'); } catch (e) {}
+        try {
+            const filled = await require('../services/user-dates').backfillUserDates(db);
+            if (filled.registered || filled.approved) console.log(`✅ เติมวันที่ผู้ใช้จากหลักฐานเดิม: ลงทะเบียน ${filled.registered} / อนุมัติ ${filled.approved}`);
+        } catch (e) { console.error('[migration] users registered_at/approved_at:', e.message); }
+
         // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) — ต้องอยู่ท้ายบล็อก: VIEW kpi_indicators_fy สร้างจากคอลัมน์ kpi_indicators ที่ migration ข้างบนเพิ่มแล้ว
         try {
             const fyMod = require('../services/indicator-fy');

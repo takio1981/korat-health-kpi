@@ -183,6 +183,8 @@
           <div class="text-gray-500"><i class="fas fa-hospital mr-1 w-4 text-center"></i>{{ user.hosname || '-' }} <app-zone-badge [hospcode]="user.hospcode"></app-zone-badge></div>
           <div class="text-gray-500"><i class="fas fa-phone mr-1 w-4 text-center"></i>{{ formatPhoneDisplay(user.phone) || '-' }}</div>
           <div class="text-gray-500"><i class="fas fa-envelope mr-1 w-4 text-center"></i>{{ user.email || '-' }}</div>
+          <div class="text-gray-500" data-cell="registered_at"><i class="fas fa-user-plus mr-1 w-4 text-center"></i>ลงทะเบียน: {{ thaiDateTime(user.registered_at) || 'ไม่มีข้อมูล' }}</div>
+          <div class="text-gray-500" data-cell="approved_at"><i class="fas fa-user-check mr-1 w-4 text-center"></i>อนุมัติ: {{ thaiDateTime(user.approved_at) || 'ไม่มีข้อมูล' }}</div>
         </div>
         <!-- Status + Active -->
         <div class="flex items-center justify-between pt-1 border-t border-gray-100">
@@ -233,6 +235,8 @@
             <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider">Email</th>
             <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider">สถานะ</th>
             <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider">ผู้อนุมัติ</th>
+            <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider whitespace-nowrap" data-col="registered_at">วันที่ลงทะเบียน</th>
+            <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider whitespace-nowrap" data-col="approved_at">วันที่อนุมัติ</th>
             <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider text-center">ใช้งาน</th>
             <th class="px-4 py-3 text-xs font-bold uppercase tracking-wider text-right">จัดการ</th>
           </tr>
@@ -292,6 +296,10 @@
               <span *ngIf="!user.approved_by_name && user.is_approved === 1" class="text-gray-400">-</span>
               <span *ngIf="user.is_approved === 0" class="text-yellow-500 text-[10px]">รอการอนุมัติ</span>
               <span *ngIf="user.is_approved === -1" class="text-red-400 text-[10px]">ถูกปฏิเสธ</span>
+            </td>
+            <td class="px-4 py-3 text-gray-600 text-xs" data-cell="registered_at"><span *ngIf="user.registered_at" class="whitespace-nowrap">{{ thaiDateTime(user.registered_at) }}</span><span *ngIf="!user.registered_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span></td>
+            <td class="px-4 py-3 text-gray-600 text-xs" data-cell="approved_at">
+              <span *ngIf="user.approved_at" class="whitespace-nowrap">{{ thaiDateTime(user.approved_at) }}</span><span *ngIf="!user.approved_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span>
             </td>
             <!-- Toggle Active Switch -->
             <td class="px-4 py-3 text-center">
@@ -362,6 +370,31 @@
     <!-- ===== TAB: สถิติผู้ใช้งาน ===== -->
     <div [hidden]="activeTab !== 'stats'" class="p-6">
 
+      <!-- ตัวกรองช่วงวันที่ลงทะเบียน/อนุมัติ (15 ธ.ค. 2569) — มีผลกับการ์ด กล่องสถิติ กราฟรายเดือน ระยะเวลารออนุมัติ และรายชื่อเจาะลึก -->
+      <div id="stats-date-filter" class="mb-4 flex flex-wrap items-end gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-gray-500 mb-1">กรองตาม</label>
+          <select id="stats-date-field" [(ngModel)]="statsDate.field" (ngModelChange)="onStatsDateChange()" class="px-3 py-2 border border-gray-200 rounded-lg bg-white">
+            <option *ngFor="let o of USER_DATE_FIELDS" [ngValue]="o.value">{{ o.label }}</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-gray-500 mb-1">ตั้งแต่วันที่</label>
+          <input id="stats-date-from" type="date" [(ngModel)]="statsDate.from" (change)="onStatsDateChange()" [disabled]="!statsDate.field" class="px-3 py-2 border border-gray-200 rounded-lg bg-white disabled:opacity-50">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-gray-500 mb-1">ถึงวันที่</label>
+          <input id="stats-date-to" type="date" [(ngModel)]="statsDate.to" (change)="onStatsDateChange()" [disabled]="!statsDate.field" class="px-3 py-2 border border-gray-200 rounded-lg bg-white disabled:opacity-50">
+        </div>
+        <button *ngIf="statsDate.field || statsDate.from || statsDate.to" id="btn-stats-date-clear" (click)="clearStatsDate()" class="px-3 py-2 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg font-bold text-gray-600">
+          <i class="fas fa-times mr-1"></i>ล้างวันที่
+        </button>
+        <p *ngIf="statsDateActive && stats?.dateCoverage" id="stats-date-note" class="text-[11px] text-indigo-600 basis-full">
+          <i class="fas fa-filter mr-1"></i>กรองตาม{{ appliedStatsDate.field === 'registered' ? 'วันที่ลงทะเบียน' : 'วันที่อนุมัติ' }}
+          — ไม่นับผู้ใช้ที่ไม่มีข้อมูลวันที่ ({{ appliedStatsDate.field === 'registered' ? stats?.dateCoverage?.reg_unknown : stats?.dateCoverage?.appr_unknown }} คน)
+        </p>
+      </div>
+
       <!-- Loading -->
       <div *ngIf="statsLoading" class="flex flex-col items-center justify-center py-16 text-gray-400">
         <i class="fas fa-spinner fa-spin text-3xl mb-3"></i>
@@ -410,6 +443,58 @@
             <p class="text-2xl font-extrabold text-gray-600 group-hover:scale-110 transition-transform inline-block">{{ stats.summary.disabled }}</p>
             <p class="text-xs text-gray-400 font-semibold mt-1">ปิดใช้งาน</p>
             <p class="text-[9px] text-gray-300 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">คลิกเพื่อดูรายชื่อ</p>
+          </div>
+        </div>
+
+        <!-- === วันที่ลงทะเบียน/อนุมัติรายเดือน + ระยะเวลารออนุมัติ (15 ธ.ค. 2569) === -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
+          <div id="stats-monthly" class="lg:col-span-2 bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-3 bg-sky-50">
+              <i class="fas fa-calendar-days text-sky-500"></i>
+              <h4 class="text-sm font-bold text-sky-800">ลงทะเบียน / อนุมัติ รายเดือน</h4>
+              <span class="flex items-center gap-1 text-[11px] text-gray-500"><span class="w-3 h-3 rounded bg-sky-500 inline-block"></span>ลงทะเบียน</span>
+              <span class="flex items-center gap-1 text-[11px] text-gray-500"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span>อนุมัติ</span>
+            </div>
+            <div class="p-4">
+              <div *ngIf="monthlyBars.length > 0" class="flex items-end gap-2 overflow-x-auto card-scroll pb-2" style="height: 190px">
+                <div *ngFor="let m of monthlyBars" class="flex flex-col items-center justify-end h-full min-w-[44px]" [attr.data-month]="m.ym"
+                     [title]="m.label + ' — ลงทะเบียน ' + m.registered + ' คน · อนุมัติ ' + m.approved + ' คน'">
+                  <div class="flex items-end gap-0.5 flex-1 w-full justify-center">
+                    <div class="w-4 bg-sky-500 rounded-t relative" [style.height.%]="m.regPct" data-bar="registered">
+                      <span *ngIf="m.registered" class="absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] font-bold text-sky-700">{{ m.registered }}</span>
+                    </div>
+                    <div class="w-4 bg-emerald-500 rounded-t relative" [style.height.%]="m.apprPct" data-bar="approved">
+                      <span *ngIf="m.approved" class="absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] font-bold text-emerald-700">{{ m.approved }}</span>
+                    </div>
+                  </div>
+                  <span class="text-[10px] text-gray-500 mt-1 whitespace-nowrap">{{ m.label }}</span>
+                </div>
+              </div>
+              <p *ngIf="monthlyBars.length === 0" class="text-xs text-gray-400 text-center py-10">ยังไม่มีข้อมูลวันที่ลงทะเบียน/อนุมัติ</p>
+              <p *ngIf="stats.dateCoverage" id="stats-date-coverage" class="text-[11px] text-gray-400 mt-2">
+                <i class="fas fa-info-circle mr-1"></i>ไม่มีข้อมูลวันที่ลงทะเบียน {{ stats.dateCoverage.reg_unknown }} คน · ไม่มีข้อมูลวันที่อนุมัติ {{ stats.dateCoverage.appr_unknown }} คน
+                (ผู้ใช้เดิมก่อนระบบเริ่มบันทึกวันที่ — ไม่นับในกราฟ)
+              </p>
+            </div>
+          </div>
+          <div id="stats-wait" class="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-gray-100 flex items-center gap-2 bg-amber-50">
+              <i class="fas fa-hourglass-half text-amber-500"></i>
+              <h4 class="text-sm font-bold text-amber-800">ระยะเวลารออนุมัติ</h4>
+            </div>
+            <div class="p-4 space-y-2 text-xs" *ngIf="stats.wait as w">
+              <div class="grid grid-cols-2 gap-2">
+                <div class="p-2.5 bg-amber-50 rounded-xl text-center"><div class="text-base font-extrabold text-amber-700" data-wait="avg">{{ durationText(w.avg_min) }}</div><div class="text-[10px] text-amber-500">เฉลี่ย</div></div>
+                <div class="p-2.5 bg-amber-50 rounded-xl text-center"><div class="text-base font-extrabold text-amber-700" data-wait="median">{{ durationText(w.median_min) }}</div><div class="text-[10px] text-amber-500">ค่ากลาง</div></div>
+                <div class="p-2.5 bg-gray-50 rounded-xl text-center"><div class="text-sm font-bold text-gray-700" data-wait="min">{{ durationText(w.min_min) }}</div><div class="text-[10px] text-gray-400">เร็วที่สุด</div></div>
+                <div class="p-2.5 bg-gray-50 rounded-xl text-center"><div class="text-sm font-bold text-gray-700" data-wait="max">{{ durationText(w.max_min) }}</div><div class="text-[10px] text-gray-400">นานที่สุด</div></div>
+              </div>
+              <p class="text-gray-500">คำนวณจาก <b>{{ w.count }}</b> คนที่มีทั้งวันที่ลงทะเบียนและวันที่อนุมัติ</p>
+              <p *ngIf="w.instant > 0" class="text-gray-400">ผู้ดูแลสร้างบัญชีพร้อมอนุมัติ {{ w.instant }} คน (ไม่นับในค่าเฉลี่ย)</p>
+              <p *ngIf="w.pending_count > 0" class="text-amber-600 font-semibold" data-wait="pending">
+                <i class="fas fa-clock mr-1"></i>กำลังรออนุมัติ {{ w.pending_count }} คน — นานที่สุด {{ durationText(w.pending_oldest_min) }}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -662,7 +747,7 @@
             </p>
           </div>
           <div class="overflow-x-auto overflow-y-auto card-scroll" style="max-height: 400px">
-            <table class="w-full text-sm min-w-[640px]">
+            <table class="w-full text-sm min-w-[860px]">
               <thead class="sticky top-0 z-10 shadow-sm">
                 <tr class="text-xs font-bold text-gray-500 uppercase bg-gray-50 border-b border-gray-100">
                   <th class="px-4 py-2.5 text-center w-20">จัดการ</th>
@@ -672,6 +757,8 @@
                   <th class="px-4 py-2.5 text-left">หน่วยบริการ</th>
                   <th class="px-4 py-2.5 text-left">กลุ่มงาน</th>
                   <th class="px-4 py-2.5 text-center">สถานะ</th>
+                  <th class="px-4 py-2.5 text-left whitespace-nowrap">วันที่ลงทะเบียน</th>
+                  <th class="px-4 py-2.5 text-left whitespace-nowrap">วันที่อนุมัติ</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-50">
@@ -704,6 +791,8 @@
                       {{ getUserStatusBadge(u).text }}
                     </span>
                   </td>
+                  <td class="px-4 py-2.5 text-xs text-gray-600" data-cell="registered_at"><span *ngIf="u.registered_at" class="whitespace-nowrap">{{ thaiDateTime(u.registered_at) }}</span><span *ngIf="!u.registered_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span></td>
+                  <td class="px-4 py-2.5 text-xs text-gray-600" data-cell="approved_at"><span *ngIf="u.approved_at" class="whitespace-nowrap">{{ thaiDateTime(u.approved_at) }}</span><span *ngIf="!u.approved_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span></td>
                 </tr>
               </tbody>
             </table>
@@ -1006,6 +1095,30 @@
           <span class="text-gray-400 ml-auto">เลือก: <b>{{ syncSelected.size }}</b> / {{ syncListFiltered.length }}</span>
         </div>
 
+        <!-- ตัวกรองช่วงวันที่ลงทะเบียน/อนุมัติ (15 ธ.ค. 2569) — เปลี่ยนแล้วเลือก sync ตามผลกรอง -->
+        <div *ngIf="!syncLoading && syncResult" id="sync-date-filter" class="flex flex-wrap items-end gap-2 mb-2 p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+          <div>
+            <label class="block text-[10px] font-bold text-gray-500 mb-0.5">กรองตาม</label>
+            <select id="sync-date-field" [(ngModel)]="syncDate.field" (ngModelChange)="onSyncDateChange()" class="px-2 py-1.5 border border-gray-200 rounded-lg bg-white">
+              <option *ngFor="let o of USER_DATE_FIELDS" [ngValue]="o.value">{{ o.label }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-gray-500 mb-0.5">ตั้งแต่วันที่</label>
+            <input id="sync-date-from" type="date" [(ngModel)]="syncDate.from" (change)="onSyncDateChange()" [disabled]="!syncDate.field" class="px-2 py-1.5 border border-gray-200 rounded-lg bg-white disabled:opacity-50">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-gray-500 mb-0.5">ถึงวันที่</label>
+            <input id="sync-date-to" type="date" [(ngModel)]="syncDate.to" (change)="onSyncDateChange()" [disabled]="!syncDate.field" class="px-2 py-1.5 border border-gray-200 rounded-lg bg-white disabled:opacity-50">
+          </div>
+          <button *ngIf="syncDate.field || syncDate.from || syncDate.to" id="btn-sync-date-clear" (click)="clearSyncDate()" class="px-2 py-1.5 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg font-bold text-gray-600">
+            <i class="fas fa-times mr-1"></i>ล้างวันที่
+          </button>
+          <p *ngIf="syncDateActive" id="sync-date-note" class="basis-full text-[11px] text-indigo-600">
+            <i class="fas fa-filter mr-1"></i>พบ {{ syncDateMatched }} คนในช่วงวันที่ — เลือก sync ให้อัตโนมัติเฉพาะผู้ที่สถานะ "ต่างกัน" / "เฉพาะ Local" ({{ syncSelected.size }} คน) · ผู้ที่ไม่มีข้อมูลวันที่ไม่อยู่ในผลกรอง
+          </p>
+        </div>
+
         <!-- Config note -->
         <p *ngIf="syncResult?.sync_config?.exclude?.length" class="text-[11px] text-gray-400 mb-2">
           <i class="fas fa-info-circle mr-1"></i>ไม่รวม {{ syncResult.sync_config.exclude.length }} คอลัมน์ในการเปรียบเทียบนี้ —
@@ -1024,6 +1137,8 @@
                 <th class="px-3 py-2 text-left">ชื่อ-นามสกุล</th>
                 <th class="px-3 py-2 text-left">Role</th>
                 <th class="px-3 py-2 text-left">Hospcode</th>
+                <th class="px-3 py-2 text-left whitespace-nowrap">วันที่ลงทะเบียน</th>
+                <th class="px-3 py-2 text-left whitespace-nowrap">วันที่อนุมัติ</th>
                 <th class="px-3 py-2 text-center">สถานะ</th>
               </tr>
             </thead>
@@ -1037,6 +1152,8 @@
                   <td class="px-3 py-2 text-gray-600">{{ u.firstname }} {{ u.lastname }}</td>
                   <td class="px-3 py-2 text-gray-600 text-xs">{{ u.role }}</td>
                   <td class="px-3 py-2 text-gray-600 text-xs">{{ u.hospcode || '-' }}</td>
+                  <td class="px-3 py-2 text-gray-600 text-xs" data-cell="registered_at"><span *ngIf="u.registered_at" class="whitespace-nowrap">{{ thaiDateTime(u.registered_at) }}</span><span *ngIf="!u.registered_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span></td>
+                  <td class="px-3 py-2 text-gray-600 text-xs" data-cell="approved_at"><span *ngIf="u.approved_at" class="whitespace-nowrap">{{ thaiDateTime(u.approved_at) }}</span><span *ngIf="!u.approved_at" class="text-gray-300 text-[10px]">ไม่มีข้อมูล</span></td>
                   <td class="px-3 py-2 text-center">
                     <span *ngIf="u._syncStatus === 'matched'" class="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-[10px] font-bold">ตรงกัน</span>
                     <button *ngIf="u._syncStatus === 'different'" (click)="toggleExpandDiff(u.username)"
@@ -1049,7 +1166,7 @@
                 </tr>
                 <!-- Expandable per-field diff row -->
                 <tr *ngIf="u._syncStatus === 'different' && expandedSyncUser === u.username">
-                  <td colspan="6" class="bg-amber-50/50 px-4 py-2">
+                  <td colspan="8" class="bg-amber-50/50 px-4 py-2">
                     <div class="flex flex-wrap gap-1.5">
                       <span *ngFor="let d of u._diff" class="text-[11px] bg-white border border-amber-200 rounded-lg px-2 py-1 font-mono">
                         <b>{{ d.field }}</b><span *ngIf="d.khd_field" class="text-gray-400"> (KHD: {{ d.khd_field }})</span>:
@@ -1062,7 +1179,7 @@
                 </tr>
               </ng-container>
               <tr *ngIf="syncListFiltered.length === 0">
-                <td colspan="6" class="px-3 py-10 text-center text-gray-400 text-sm">ไม่มีข้อมูล</td>
+                <td colspan="8" class="px-3 py-10 text-center text-gray-400 text-sm">ไม่มีข้อมูล</td>
               </tr>
             </tbody>
           </table>
