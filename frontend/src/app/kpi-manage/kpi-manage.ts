@@ -77,7 +77,7 @@ export function setQuarterMode(item: any, mode: string): void {
 }
 
 /** หัวข้อที่ "ใช้ค่า KHD ทุกหัวข้อ" ไม่ติ๊กให้ — เปลี่ยนชื่อตาราง / เอาออกจากปีงบ / ปิดส่งออก (ผู้ใช้ต้องเลือกเอง) */
-const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 'upload', 'active'];   // active = เปิด/ปิดตัวชี้วัดของปีงบ (16 ธ.ค. 2569) ตรวจก่อน
+const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 'upload'];   // active (สถานะเปิดใช้งาน) ติ๊กไว้ก่อน — ผู้ใช้สั่ง 16 ธ.ค. 2569
 
 @Component({
   selector: 'app-kpi-manage',
