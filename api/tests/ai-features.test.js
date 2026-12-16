@@ -33,7 +33,7 @@ beforeAll(async () => {
     saToken = makeToken({ userId: sa.id, username: sa.username, role: 'super_admin', deptId: null, hospcode: null, sessionId: 'sess-aifeat-sa' });
     const u = await ensureTestUser(db, { username: 'test_aifeat_hos', role: 'user_hos', session_id: 'sess-aifeat-hos' });
     userToken = makeToken({ userId: u.id, username: u.username, role: 'user_hos', deptId: 1, hospcode: '11000', sessionId: 'sess-aifeat-hos' });
-});
+}, 60000);   // เริ่มระบบ + migration ใช้เวลาเกินค่าตั้งต้น 5 วินาทีของ jest (16 ธ.ค. 2569)
 
 afterEach(() => { global.fetch = realFetch; });
 

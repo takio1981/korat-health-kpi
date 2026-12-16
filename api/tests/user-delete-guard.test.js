@@ -35,7 +35,7 @@ beforeAll(async () => {
         await db.query('INSERT INTO kpi_results (indicator_id, year_bh, month_bh, target_value, actual_value, user_id, status, hospcode, is_locked) VALUES (?,?,?,?,?,?,?,?,0)',
             [indId, YEAR, m, '80', String(70 + m), owner.id, 'Pending', hosp]);
     }
-});
+}, 60000);   // เริ่มระบบ + migration ใช้เวลาเกินค่าตั้งต้น 5 วินาทีของ jest (16 ธ.ค. 2569)
 
 afterAll(async () => {
     if (indId) {

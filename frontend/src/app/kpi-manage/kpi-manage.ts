@@ -17,7 +17,7 @@ import { FormulaBadgeComponent } from '../shared/formula-badge';
 import { ZoneBadgeComponent, HospitalZoneService } from '../shared/zone-badge';
 import { ZoneManagerComponent } from '../shared/zone-manager';
 import { typesText, hostypeText } from '../shared/khd-types';
-import { escapeHtmlText, buildKhdDiffRows, khdDiffAoa, KhdDiffRow, KhdDiffKind, KHD_DIFF_KIND_LABEL, fiscalYearList, fiscalYearMatch, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, KhdOrgPart, khdTpKind, khdTpDetail, KhdTpKind, khdApplicableRows, KHD_YEAR_KINDS } from '../shared/khd-diff';
+import { escapeHtmlText, buildKhdDiffRows, khdDiffAoa, KhdDiffRow, KhdDiffKind, KHD_DIFF_KIND_LABEL, fiscalYearList, fiscalYearMatch, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, KhdOrgPart, khdTpKind, khdTpDetail, KhdTpKind, khdApplicableRows, KHD_YEAR_KINDS, KHD_FIELD_KINDS, khdSourceMatch, khdCodeMatch } from '../shared/khd-diff';
 import { firstValueFrom } from 'rxjs';
 import { AiFormulaHelperComponent } from '../shared/ai-formula-helper';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
@@ -77,7 +77,7 @@ export function setQuarterMode(item: any, mode: string): void {
 }
 
 /** หัวข้อที่ "ใช้ค่า KHD ทุกหัวข้อ" ไม่ติ๊กให้ — เปลี่ยนชื่อตาราง / เอาออกจากปีงบ / ปิดส่งออก (ผู้ใช้ต้องเลือกเอง) */
-const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 'upload'];
+const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 'upload', 'active'];   // active = เปิด/ปิดตัวชี้วัดของปีงบ (16 ธ.ค. 2569) ตรวจก่อน
 
 @Component({
   selector: 'app-kpi-manage',
@@ -1167,6 +1167,8 @@ export class KpiManageComponent implements OnInit {
             if (this.khdFiscalYearMatch(i) !== false) return false;
           } else if (this.filterKhdStatus === 'dept' || this.filterKhdStatus === 'main') {
             if (this.khdOrgMatch(i, this.filterKhdStatus) !== false) return false;
+          } else if (this.filterKhdStatus === 'source' || this.filterKhdStatus === 'active' || this.filterKhdStatus === 'code') {
+            if (this.khdFieldMatch(i, this.filterKhdStatus) !== false) return false;
           } else if (this.filterKhdStatus === 'inactive') {
             const khd = this.getKhdData(i);
             if (!(khd && (khd.khd_is_active === 0 || khd.khd_is_active === '0'))) return false;
@@ -2080,7 +2082,7 @@ export class KpiManageComponent implements OnInit {
    * ตัวนี้ iterate this.indicators (ที่ table แสดงจริง) — ตรงกันการนับ
    */
   get khdCounts() {
-    const counts = { match: 0, different: 0, tp_different: 0, missing_remote: 0, inactive: 0, criteria: 0, types: 0, hostype: 0, fiscal_year: 0, dept: 0, main: 0, ref: 0, total: 0 };
+    const counts = { match: 0, different: 0, tp_different: 0, missing_remote: 0, inactive: 0, criteria: 0, types: 0, hostype: 0, fiscal_year: 0, dept: 0, main: 0, source: 0, active: 0, code: 0, ref: 0, total: 0 };
     if (!this.khdCompareMap.size) return counts;
     for (const i of this.indicators) {
       counts.total++;
@@ -2097,6 +2099,9 @@ export class KpiManageComponent implements OnInit {
       if (this.khdFiscalYearMatch(i) === false) counts.fiscal_year++;
       if (this.khdOrgMatch(i, 'dept') === false) counts.dept++;
       if (this.khdOrgMatch(i, 'main') === false) counts.main++;
+      if (this.khdFieldMatch(i, 'source') === false) counts.source++;
+      if (this.khdFieldMatch(i, 'active') === false) counts.active++;
+      if (this.khdFieldMatch(i, 'code') === false) counts.code++;
       const rs = this.khdRefState(i);
       if (rs === 'mismatch' || rs === 'conflict') counts.ref++;
     }
@@ -2828,6 +2833,13 @@ export class KpiManageComponent implements OnInit {
 
   // ===== กลุ่มงาน / หมวดหมู่หลัก เทียบกับ KHD (11 พ.ย. 2569) — ค่าใน KHD แปลงเป็น id ที่ backend (services/khd-org.js) เทียบกับค่าปัจจุบัน =====
   khdOrgMatch(item: any, part: KhdOrgPart): boolean | null { return khdOrgMatch(item, this.getKhdData(item), part); }
+  /** ประเภท HDC/key_in / รหัสตัวชี้วัด = ค่าปัจจุบันของตัวชี้วัด, สถานะเปิดใช้งาน = ผลเทียบของปีงบ (16 ธ.ค. 2569) */
+  khdFieldMatch(item: any, part: 'source' | 'active' | 'code'): boolean | null {
+    const k = this.getKhdData(item);
+    if (part === 'source') return khdSourceMatch(item, k);
+    if (part === 'code') return khdCodeMatch(item, k);
+    return k && k.status !== 'missing_remote' && k.status !== 'missing_local' ? (k.active_match ?? null) : null;
+  }
   orgName(part: KhdOrgPart, id: any): string {
     if (id === null || id === undefined || id === '') return '';
     const r = part === 'dept' ? this.departments.find((d: any) => Number(d.id) === Number(id)) : this.mainIndicators.find((m: any) => Number(m.id) === Number(id));
@@ -2914,7 +2926,7 @@ export class KpiManageComponent implements OnInit {
   /** จำนวนแถวที่ "ใช้ค่า KHD" ได้ต่อหัวข้อ (ตามการค้นหา — ไม่ขึ้นกับชิปหัวข้อที่เลือก, เฉพาะหัวข้อที่ผู้ใช้มีสิทธิ์) + all = รวม */
   khdApplyCounts: Record<string, number> = {};
   private khdDiffSearched: KhdDiffRow[] = [];
-  readonly khdDiffKinds: KhdDiffKind[] = ['ref', 'name', 'table_process', 'in_year', 'criteria', 'types', 'hostype', 'fiscal_year', 'dept', 'main', 'yut', 'weight', 'upload', 'status'];
+  readonly khdDiffKinds: KhdDiffKind[] = ['ref', 'name', 'table_process', 'in_year', 'criteria', 'types', 'hostype', 'fiscal_year', 'dept', 'main', 'yut', 'weight', 'source', 'code', 'active', 'upload', 'status'];
   readonly khdDiffKindLabel = KHD_DIFF_KIND_LABEL;
   /** ตัวเลือกหน่วยนับผลงาน (พิมพ์หน่วยอื่นเองได้ — 13 พ.ย. 2569) */
   readonly UNIT_OPTIONS = ['ร้อยละ', 'ราย', 'คน', 'แห่ง', 'ครั้ง', 'อำเภอ', 'ตำบล', 'หมู่บ้าน', 'ชุมชน', 'โรงเรียน', 'ครัวเรือน', 'เรื่อง', 'โครงการ', 'ระดับ', 'คะแนน', 'อัตราต่อแสนประชากร', 'อัตราต่อพันประชากร', 'อัตราต่อพันการเกิดมีชีพ', 'วัน', 'บาท'];
@@ -2968,6 +2980,7 @@ export class KpiManageComponent implements OnInit {
   khdApplyLabel(kind: KhdDiffKind): string {
     if (kind === 'status' || kind === 'upload') return 'ปิดส่งออก KHD';
     if (kind === 'in_year') return 'เพิ่มเข้าปีงบตาม KHD';
+    if (kind === 'active') return 'ใช้สถานะเปิด/ปิดของปีงบตาม KHD';
     return 'ใช้' + this.khdDiffKindLabel[kind] + 'ตาม KHD';
   }
   /** ชื่อยุทธศาสตร์ของระบบจาก id (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569) */
@@ -3054,6 +3067,8 @@ export class KpiManageComponent implements OnInit {
       case 'dept': case 'main': return msg(await firstValueFrom(this.authService.applyKhdOrg(ids, [kind], this.khdCompareYear)));
       // ค่ารายปีงบ (30 พ.ย. 2569): อยู่ในปีงบ/น้ำหนัก/ประเภทเพิ่มเติม/ยุทธศาสตร์ = ดึงค่าทั้งปีงบจาก KHD (เขียนแถวรายปีครบทุกช่อง)
       case 'in_year': case 'weight': case 'yut': return msg(await firstValueFrom(this.authService.applyKhdYear(this.khdCompareYear, ids)));
+      // ประเภท HDC/key_in, สถานะเปิดใช้งานของปีงบ, รหัสตัวชี้วัด (16 ธ.ค. 2569) — POST /indicators/apply-khd-fields
+      case 'source': case 'active': case 'code': return msg(await firstValueFrom(this.authService.applyKhdFields(ids, this.khdCompareYear, [kind])));
       case 'status': case 'upload': {
         const res: any = await firstValueFrom(this.authService.bulkSetUploadExcel(ids, 1));
         if (!res?.success) throw new Error(res?.message || 'ไม่สำเร็จ');
@@ -3085,6 +3100,25 @@ export class KpiManageComponent implements OnInit {
     else if (r.kind === 'dept' || r.kind === 'main') this.applyKhdOrg([item], r.kind);
     else if (r.kind === 'status' || r.kind === 'upload') this.disableKhdExportRow(r);
     else if (KHD_YEAR_KINDS.includes(r.kind)) this.applyKhdYear([item]);
+    else if (KHD_FIELD_KINDS.includes(r.kind)) this.applyKhdFieldsRow(r);
+  }
+  /** ใช้ค่า KHD รายแถว: ประเภท HDC/key_in / สถานะเปิดใช้งานของปีงบ / รหัสตัวชี้วัด */
+  private applyKhdFieldsRow(row: KhdDiffRow) {
+    const esc = (t: any) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[c]);
+    Swal.fire({
+      title: this.khdApplyLabel(row.kind),
+      html: `<p class="text-sm">${esc(row.name)}</p><p class="text-sm mt-2">${esc(this.khdDiffKindLabel[row.kind])}: <b>${esc(row.local)}</b> → <b class="text-indigo-700">${esc(row.khd)}</b></p>`
+        + (row.kind === 'active' ? `<p class="text-[11px] text-gray-500 mt-2">มีผลกับปีงบ ${esc(this.khdCompareYear)} — ปิดใช้งาน = ซ่อนตัวชี้วัดจากหน้าบันทึกผลงาน/รายงานของปีงบนั้น (ข้อมูลผลงานไม่ถูกลบ)</p>` : ''),
+      icon: 'question', showCancelButton: true, confirmButtonColor: '#4f46e5', confirmButtonText: 'ใช้ค่า KHD', cancelButtonText: 'ยกเลิก'
+    }).then(async r => {
+      if (!r.isConfirmed) return;
+      try {
+        const text = await this.runKhdApplyKind(row.kind, [row]);
+        Swal.fire({ icon: 'success', title: 'สำเร็จ', text, timer: 2000, showConfirmButton: false });
+        this.loadAllData();
+        this.runKhdCompare();
+      } catch (e: any) { Swal.fire('ผิดพลาด', e?.error?.message || e?.message || 'ไม่สำเร็จ', 'error'); }
+    });
   }
   /** สถานะใน KHD รายแถว: ปิดส่งออก KHD ของตัวชี้วัดที่ KHD ปิดใช้งานแล้ว */
   private disableKhdExportRow(row: KhdDiffRow) {

@@ -1323,6 +1323,10 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
   applyKhdTypes(ids: number[], year_bh: string, parts: ('types' | 'hostype')[]): Observable<any> {
     return this.apiPost('/indicators/apply-khd-types', { ids, year_bh, parts });
   }
+  // ประเภท HDC/key_in / สถานะเปิดใช้งานของปีงบ / รหัสตัวชี้วัด ให้เท่ากับ KHD (16 ธ.ค. 2569) — server อ่านค่าจาก KHD เอง
+  applyKhdFields(ids: number[], year_bh: string, parts: ('source' | 'active' | 'code')[]): Observable<any> {
+    return this.apiPost('/indicators/apply-khd-fields', { ids, year_bh, parts });
+  }
   // กลุ่มงาน / หมวดหมู่หลักให้ตรงกับ KHD (11 พ.ย. 2569) — parts: 'dept' | 'main', server อ่านค่าจาก KHD + ตัวจับคู่เอง
   applyKhdOrg(ids: number[], parts: ('dept' | 'main')[], year_bh?: string): Observable<any> {
     return this.apiPost('/indicators/apply-khd-org', { ids, parts, ...(year_bh ? { year_bh } : {}) });

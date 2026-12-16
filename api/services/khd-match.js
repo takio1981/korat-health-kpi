@@ -1,9 +1,10 @@
 // จับคู่ตัวชี้วัดของระบบ (kpi_indicators) กับรายงาน KHD ของปีงบ (24 พ.ย. 2569 — ผู้ใช้สั่ง)
 // ตารางหลัก = KHD report_fiscal_year_config ของปีงบ (ค่าตั้งต้น = ปีงบปัจจุบัน) JOIN reports ด้วย report_id
-//   เฉพาะ reports.data_source = 'excel' (= key_in ของระบบ — 24 พ.ย. 2569 ผู้ใช้สั่ง; รายงาน hdc ไม่นำมาเทียบ)
+//   ทุกรายงาน ทั้ง data_source = 'excel' (key_in) และ 'hdc' (16 ธ.ค. 2569 ผู้ใช้สั่ง — เดิม 24 พ.ย. เฉพาะ excel) → เทียบประเภท HDC/key_in เป็นหัวข้อหนึ่ง
 // คีย์จับคู่ = report_id ของ KHD (reports.report_id = report_fiscal_year_config.report_id) ↔ kpi_indicators.kpi_indicators_id ("รหัสอ้างอิง") **อย่างเดียว**
 //   (26 พ.ย. 2569 ผู้ใช้สั่ง — report_id ไม่ซ้ำกัน แต่ table_process ซ้ำกันได้: หลายตัวชี้วัด/รายงานใช้ตารางส่งออกเดียวกัน จึงห้ามใช้ table_process/ชื่อเป็นคีย์)
-//   ตัวชี้วัดที่รหัสอ้างอิงยังไม่ตรง = ไม่จับคู่ (ไม่เทียบหัวข้ออื่น) แต่มี "รหัสที่แนะนำ" (suggestions) จาก khd_report_id → ชื่อที่ตรงกันรายการเดียว ให้กด "ใช้รหัส KHD"
+//   ตัวชี้วัดที่รหัสอ้างอิงยังไม่ตรง = ไม่จับคู่ (ไม่เทียบหัวข้ออื่น) แต่มี "รหัสที่แนะนำ" (suggestions) จาก khd_report_id → ชื่อที่ตรงกันรายการเดียว
+//   → table_process ที่ตรงกันรายการเดียวทั้ง 2 ฝั่ง (16 ธ.ค. 2569 — KHD เปลี่ยนชื่อแล้วชื่อไม่ตรง) ให้กด "ใช้รหัส KHD" (แนะนำเท่านั้น ไม่ใช่คีย์จับคู่)
 // ใช้ร่วมกันทั้ง GET /report-compare และทุกปุ่มปรับค่า (apply-khd-*) — ห้ามจับคู่ด้วย table_process แยกเองในเส้นทางใหม่
 
 const normName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -20,7 +21,7 @@ const linkOf = (local) => (local?.khd_report_id === null || local?.khd_report_id
 const FY_COLS = ['target_percentage', 'target_condition', 'is_active', 'r9', 'moph', 'ssj', 'rmw', 'ceo_policy', 'inspection_kpi', 'yut', 'main_indicator', 'main_yut_id', 'weight'];
 const YEAR_REPORTS_SQL = `SELECT r.*, f.fiscal_year AS fy_fiscal_year, ${FY_COLS.map(c => `f.${c} AS fy_${c}`).join(', ')}
      FROM report_fiscal_year_config f JOIN reports r ON r.report_id = f.report_id
-     WHERE f.fiscal_year = ? AND r.data_source = 'excel' ORDER BY r.report_id`;
+     WHERE f.fiscal_year = ? ORDER BY r.report_id`;
 
 /**
  * รายงาน KHD ของปีงบ → { khdRows (แถว reports), fyConfigMap: Map(report_id → ค่าของปีงบ รูปเดียวกับแถว report_fiscal_year_config) }
@@ -44,7 +45,7 @@ async function loadKhdYearReports(remote, yearBh) {
  * จับคู่ (ฟังก์ชันล้วน) — รหัสอ้างอิง (kpi_indicators_id) = report_id เท่านั้น, ตัวชี้วัด 1 ตัว = รายงาน 1 รายการ
  * (รหัสเดียวกันหลายตัว — กันไว้ที่ apply-khd-ref แล้ว — ตัวที่ id น้อยได้คู่ ที่เหลือ refTaken)
  * → { pairs: [{ khd, local, match_by: 'kpi_indicators_id', ref_match, link_match, ref_conflict, name_match, tp_match }],
- *     unmatchedKhd, unmatchedLocals, suggestions: Map(local → { khd, by: 'khd_report_id' | 'name' }), refTaken: Map(local → local ที่ได้คู่) }
+ *     unmatchedKhd, unmatchedLocals, suggestions: Map(local → { khd, by: 'khd_report_id' | 'name' | 'table_process' }), refTaken: Map(local → local ที่ได้คู่) }
  *   ref_conflict = khd_report_id ชี้รายงานอื่นของปีงบ (ลิงก์เก่าค้าง) | table_process ไม่ใช้จับคู่ (tp_match = ข้อมูลประกอบเท่านั้น)
  */
 function matchLocalsToKhd(locals, khdRows) {
@@ -89,6 +90,17 @@ function matchLocalsToKhd(locals, khdRows) {
         const n = normName(l.kpi_indicators_name);
         if (!n || kn.get(n) !== 1 || ln.get(n) !== 1) continue;
         suggestions.set(l, { khd: freeKhd.find(k => normName(k.report_name) === n), by: 'name' });
+    }
+    // table_process ตรงกันรายการเดียวทั้ง 2 ฝั่ง (ในรายการที่ยังว่าง) — ใช้แนะนำเท่านั้น
+    const taken = new Set([...suggestions.values()].map(x => x.khd));
+    const freeKhd2 = freeKhd.filter(k => !taken.has(k));
+    const freeLocals2 = freeLocals.filter(l => !suggestions.has(l));
+    const tpCount = (arr) => { const m = new Map(); for (const x of arr) { const t = tpOf(x.table_process); if (t) m.set(t, (m.get(t) || 0) + 1); } return m; };
+    const kt = tpCount(freeKhd2), lt = tpCount(freeLocals2);
+    for (const l of freeLocals2) {
+        const t = tpOf(l.table_process);
+        if (!t || kt.get(t) !== 1 || lt.get(t) !== 1) continue;
+        suggestions.set(l, { khd: freeKhd2.find(k => tpOf(k.table_process) === t), by: 'table_process' });
     }
     return { pairs, unmatchedKhd, unmatchedLocals, suggestions, refTaken };
 }

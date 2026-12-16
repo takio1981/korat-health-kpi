@@ -225,9 +225,8 @@
           <!-- ตารางหลัก = รายงานของปีงบใน KHD (report_fiscal_year_config) — 24 พ.ย. 2569 -->
           <span *ngIf="khdCompareSummary.khd_year_total != null" id="khd-year-summary" class="basis-full text-[11px] text-teal-800">
             KHD ปีงบ {{ khdCompareSummary.year_bh }}: <b>{{ khdCompareSummary.khd_year_total }}</b> รายงาน
-            (ใช้งาน {{ khdCompareSummary.khd_year_active }} · เทียบเฉพาะรายงาน key_in — KHD data_source = excel)
-            <ng-container *ngIf="khdCompareSummary.local_hdc_skipped">· ตัวชี้วัด hdc ของระบบไม่นำมาเทียบ {{ khdCompareSummary.local_hdc_skipped }} ตัว</ng-container>
-            · ยังไม่มีในระบบ {{ khdCompareSummary.missing_local }} · จับคู่ด้วยรหัสอ้างอิง → ลิงก์ KHD → table_process → ชื่อ
+            (ใช้งาน {{ khdCompareSummary.khd_year_active }} · key_in {{ khdCompareSummary.by_source?.excel || 0 }} · HDC {{ khdCompareSummary.by_source?.hdc || 0 }})
+            · ยังไม่มีในระบบ {{ khdCompareSummary.missing_local }} · จับคู่ด้วยรหัสอ้างอิง (= report_id) — แนะนำรหัสจากลิงก์ KHD → ชื่อ → table_process
 <br>
             <span id="khd-year-values-summary">ค่ารายปีงบ (report_fiscal_year_config): ระบบยังไม่ได้เพิ่มเข้าปีงบ {{ khdCompareSummary.local_not_in_year || 0 }}
             · น้ำหนักต่าง {{ khdCompareSummary.weight_different || 0 }}
@@ -302,6 +301,21 @@
                   [ngClass]="filterKhdStatus === 'main' ? 'bg-fuchsia-600 text-white' : 'bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200'"
                   class="px-2.5 py-1 rounded-lg font-bold transition-all">
             <i class="fas fa-folder-tree mr-1"></i>หมวดหมู่หลักต่างกัน ({{ khdCounts.main }})
+          </button>
+          <button (click)="filterKhdStatus = filterKhdStatus === 'source' ? '' : 'source'; applyFilter()" id="btn-khd-filter-source"
+                  [ngClass]="filterKhdStatus === 'source' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'"
+                  class="px-2.5 py-1 rounded-lg font-bold transition-all">
+            <i class="fas fa-server mr-1"></i>ประเภท HDC/key_in ต่างกัน ({{ khdCounts.source }})
+          </button>
+          <button (click)="filterKhdStatus = filterKhdStatus === 'active' ? '' : 'active'; applyFilter()" id="btn-khd-filter-active"
+                  [ngClass]="filterKhdStatus === 'active' ? 'bg-rose-700 text-white' : 'bg-rose-50 text-rose-800 border border-rose-200'"
+                  class="px-2.5 py-1 rounded-lg font-bold transition-all">
+            <i class="fas fa-toggle-on mr-1"></i>สถานะเปิดใช้งานต่างกัน ({{ khdCounts.active }})
+          </button>
+          <button (click)="filterKhdStatus = filterKhdStatus === 'code' ? '' : 'code'; applyFilter()" id="btn-khd-filter-code"
+                  [ngClass]="filterKhdStatus === 'code' ? 'bg-slate-700 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'"
+                  class="px-2.5 py-1 rounded-lg font-bold transition-all">
+            <i class="fas fa-barcode mr-1"></i>รหัสตัวชี้วัดต่างกัน ({{ khdCounts.code }})
           </button>
           <span class="w-px h-4 bg-teal-200"></span>
           <button (click)="filterResultStatus = filterResultStatus === 'has_results' ? '' : 'has_results'; applyFilter()"
@@ -1228,7 +1242,10 @@
                        [title]="'ตัวชี้วัด #' + sf.id + ' ' + sf.name + ' น่าจะเป็นรายงานนี้แต่ยังไม่ได้ตั้งรหัสอ้างอิง — ใช้รหัส KHD ที่ตัวชี้วัดนั้นแทนการเพิ่มใหม่'">
                     <i class="fas fa-hashtag mr-1"></i>น่าจะเป็นตัวชี้วัด #{{ sf.id }} (ยังไม่ตั้งรหัส)</div>
                 </td>
-                <td class="px-3 py-2 text-gray-800 font-medium">{{ item.khd_name }}</td>
+                <td class="px-3 py-2 text-gray-800 font-medium">{{ item.khd_name }}
+                  <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold align-middle" data-badge="khd-source"
+                        [ngClass]="item.khd_data_source === 'hdc' ? 'bg-indigo-100 text-indigo-700' : 'bg-sky-100 text-sky-700'">{{ item.khd_data_source === 'hdc' ? 'HDC' : 'key_in' }}</span>
+                </td>
                 <td class="px-3 py-2 align-top">
                   <div class="text-gray-500">{{ item.khd_dept || '-' }}</div>
                   <div *ngIf="khdResolvedBadge(item.khd_resolved?.detail?.dept) as b" [ngClass]="b.cls" [title]="b.title"><i class="fas fa-arrow-right text-[9px] mr-1"></i>{{ b.text }}</div>

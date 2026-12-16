@@ -1,4 +1,4 @@
-import { buildKhdDiffRows, typesChangeText, hostypeChangeText, khdDiffAoa, fiscalYearList, fiscalYearMatch, fiscalYearChangeText, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, khdTpKind, khdTpDetail, khdApplicableRows, khdMatchByDetail, escapeHtmlText, KHD_YEAR_KINDS } from './khd-diff';
+import { buildKhdDiffRows, typesChangeText, hostypeChangeText, khdDiffAoa, fiscalYearList, fiscalYearMatch, fiscalYearChangeText, fiscalYearChoices, khdOrgMatch, khdOrgUnmatched, khdTpKind, khdTpDetail, khdApplicableRows, khdMatchByDetail, escapeHtmlText, KHD_YEAR_KINDS, KHD_FIELD_KINDS, khdSourceMatch, khdCodeMatch, sourceText } from './khd-diff';
 
 // รายละเอียดความแตกต่างหลังเทียบกับ KHD (9 พ.ย. 2569)
 describe('khd-diff', () => {
@@ -171,5 +171,25 @@ describe('khd-diff table_process — สถานะของคู่', () => {
     expect(by('weight')).toMatchObject({ local: '1', khd: '2.5' });
     expect(by('yut')).toMatchObject({ local: 'ยุทธ #3', khd: 'ยุทธศาสตร์ KHD' });
     expect(KHD_YEAR_KINDS).toEqual(['in_year', 'weight', 'yut']);
+  });
+
+  // 16 ธ.ค. 2569: ประเภท HDC/key_in, สถานะเปิดใช้งานของปีงบ, รหัสตัวชี้วัด + รหัสที่แนะนำจาก table_process
+  it('buildKhdDiffRows: หัวข้อ source/active/code — source/code เทียบจากค่าปัจจุบันของตัวชี้วัด, KHD ไม่มีค่า = ไม่นับต่าง', () => {
+    const it0 = { id: 7, kpi_indicators_name: 'จ', table_process: 'tp7', kpi_indicators_id: '70', data_source: null, kpi_indicators_code: 'old-code' };
+    const k = { status: 'match', khd_report_id: 70, khd_data_source: 'hdc', khd_report_code: 'NEW_CODE', active_match: false, local_active: 1, khd_active: 0 };
+    const rows = buildKhdDiffRows([it0], { getKhd: () => k, criteriaText: () => '', khdCriteriaText: () => '', yearBh: '2570' });
+    const by = (kind: string) => rows.find(r => r.kind === kind)!;
+    expect(rows.map(r => r.kind)).toEqual(['source', 'active', 'code']);
+    expect(by('source')).toMatchObject({ local: 'ไม่ระบุ (local-only)', khd: 'HDC' });
+    expect(by('active')).toMatchObject({ local: 'เปิดใช้งาน', khd: 'ปิดใช้งาน' });
+    expect(by('code')).toMatchObject({ local: 'old-code', khd: 'NEW_CODE' });
+    expect(khdSourceMatch({ data_source: 'HDC ' }, k)).toBe(true);
+    expect(khdCodeMatch({ kpi_indicators_code: ' NEW_CODE' }, k)).toBe(true);
+    expect(khdSourceMatch(it0, { ...k, khd_data_source: null })).toBeNull();
+    expect(khdCodeMatch(it0, { ...k, khd_report_code: '' })).toBeNull();
+    expect(khdSourceMatch(it0, { ...k, status: 'missing_remote' })).toBeNull();
+    expect(sourceText('excel')).toBe('key_in');
+    expect(KHD_FIELD_KINDS).toEqual(['source', 'active', 'code']);
+    expect(khdMatchByDetail('table_process')).toMatch(/table_process/);
   });
 });

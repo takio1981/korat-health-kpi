@@ -3,7 +3,8 @@
  * KHD จำลอง (ห้ามเชื่อม KHD จริง)
  *   - services/khd-match.js matchLocalsToKhd: kpi_indicators_id = report_id เท่านั้น (table_process/ชื่อไม่ใช้จับคู่ — table_process ใช้ร่วมกันได้),
  *     รหัสที่แนะนำ (khd_report_id → ชื่อตรงกันรายการเดียว), รหัสซ้ำ = refTaken
- *   - GET /report-compare: เฉพาะรายงานของปีงบ + key_in, ref_suggest / ref_taken_by / suggested_for, ตัวชี้วัดนอกปีงบ = missing_remote + khd_other_year
+ *   - GET /report-compare: เฉพาะรายงานของปีงบ (ทั้ง key_in และ hdc — 16 ธ.ค. 2569), ref_suggest / ref_taken_by / suggested_for, ตัวชี้วัดนอกปีงบ = missing_remote + khd_other_year
+ *   - 16 ธ.ค. 2569: รหัสที่แนะนำจาก table_process (ตรงกันรายการเดียว), หัวข้อ source/active/code + POST /indicators/apply-khd-fields
  *   - POST /indicators/apply-khd-ref: ตั้งรหัสอ้างอิงตามรหัสที่แนะนำ / แก้ลิงก์ khd_report_id ของคู่, ข้ามรหัสซ้ำ/ไม่มีรายงานที่แนะนำ, log, สิทธิ์
  */
 const mockReports = [
@@ -12,12 +13,13 @@ const mockReports = [
     { report_id: 940003, report_name: 'test_khdmatch C', report_code: 'TEST_KHDMATCH_C', table_process: 'test_khdmatch_c', data_source: 'excel', is_active: 1 },
     { report_id: 940004, report_name: 'test_khdmatch D', report_code: 'TEST_KHDMATCH_D', table_process: 'test_khdmatch_d', data_source: 'excel', is_active: 1 },
     { report_id: 940005, report_name: 'test_khdmatch E', report_code: 'TEST_KHDMATCH_E', table_process: 'test_khdmatch_a', data_source: 'excel', is_active: 1 }, // table_process เดียวกับ A
+    { report_id: 940006, report_name: 'test_khdmatch ชื่อใหม่ใน KHD', report_code: 'TEST_KHDMATCH_TP', table_process: 'test_khdmatch_tp', data_source: 'excel', is_active: 1 },
     { report_id: 940009, report_name: 'test_khdmatch OLD', report_code: 'TEST_KHDMATCH_OLD', table_process: 'test_khdmatch_old', data_source: 'excel', is_active: 1 },
 ];
 const mockFy = [
     { report_id: 940001, fiscal_year: 2570, is_active: 1 }, { report_id: 940002, fiscal_year: 2570, is_active: 1 },
     { report_id: 940003, fiscal_year: 2570, is_active: 0 }, { report_id: 940004, fiscal_year: 2570, is_active: 1 },
-    { report_id: 940005, fiscal_year: 2570, is_active: 1 },
+    { report_id: 940005, fiscal_year: 2570, is_active: 1 }, { report_id: 940006, fiscal_year: 2570, is_active: 1 },
     { report_id: 940009, fiscal_year: 2569, is_active: 1 },   // รายงานปีงบที่แล้วเท่านั้น
 ];
 jest.mock('../db-remote', () => ({
@@ -44,14 +46,14 @@ describe('matchLocalsToKhd (ฟังก์ชันล้วน)', () => {
             { id: 10, kpi_indicators_id: '2', khd_report_id: 1, table_process: 'tp1' },   // คู่กับ 2 (ลิงก์ 1 ค้าง = ref_conflict)
             { id: 11, kpi_indicators_id: null, khd_report_id: 1, table_process: 'zz' },   // ไม่จับคู่ — แนะนำ 1 จากลิงก์
             { id: 12, kpi_indicators_id: ' 2 ', khd_report_id: null, table_process: 'tp2' }, // รหัส 2 ถูกตัวชี้วัด 10 ใช้แล้ว
-            { id: 13, kpi_indicators_id: 'abc', khd_report_id: null, table_process: 'tp3' }, // table_process ตรงกับ 3 แต่ไม่จับคู่
+            { id: 13, kpi_indicators_id: 'abc', khd_report_id: null, table_process: 'tp3' }, // table_process ตรงกับ 3 — ไม่จับคู่ แต่แนะนำรหัส (16 ธ.ค. 2569)
         ];
         const r = matchLocalsToKhd(locals, khd);
         expect(r.pairs.map(p => [p.local.id, p.khd.report_id, p.match_by])).toEqual([[10, 2, 'kpi_indicators_id']]);
         const p10 = r.pairs[0];
         expect([p10.ref_match, p10.link_match, p10.ref_conflict, p10.tp_match]).toEqual([true, false, true, false]);
         expect(r.unmatchedLocals.map(l => l.id)).toEqual([11, 12, 13]);
-        expect([...r.suggestions].map(([l, s]) => [l.id, s.khd.report_id, s.by])).toEqual([[11, 1, 'khd_report_id']]);
+        expect([...r.suggestions].map(([l, s]) => [l.id, s.khd.report_id, s.by])).toEqual([[11, 1, 'khd_report_id'], [13, 3, 'table_process']]);
         expect([...r.refTaken].map(([l, o]) => [l.id, o.id])).toEqual([[12, 10]]);
         expect(r.unmatchedKhd.map(x => x.report_id)).toEqual([1, 3]);
     });
@@ -62,6 +64,14 @@ describe('matchLocalsToKhd (ฟังก์ชันล้วน)', () => {
         expect([...r.suggestions].map(([l, s]) => [l.id, s.khd.report_id, s.by])).toEqual([[1, 2, 'name']]);
         r = matchLocalsToKhd([{ id: 1, kpi_indicators_name: 'Y' }, { id: 2, kpi_indicators_name: 'Y' }], khd);
         expect(r.suggestions.size).toBe(0);   // ชื่อซ้ำในระบบ — ไม่เดา
+    });
+    test('รหัสที่แนะนำจาก table_process (16 ธ.ค. 2569): ชื่อไม่ตรงแต่ table_process ตรงกันรายการเดียวทั้ง 2 ฝั่ง | ซ้ำ = ไม่เดา', () => {
+        let r = matchLocalsToKhd([{ id: 1, kpi_indicators_name: 'ชื่อเดิม', table_process: 'tpA' }], [k(5, 'tpA', 'ชื่อใหม่'), k(6, 'tpB')]);
+        expect([...r.suggestions].map(([l, s]) => [l.id, s.khd.report_id, s.by])).toEqual([[1, 5, 'table_process']]);
+        r = matchLocalsToKhd([{ id: 1, kpi_indicators_name: 'ชื่อเดิม', table_process: 'tpA' }], [k(5, 'tpA', 'ก'), k(6, 'tpA', 'ข')]);
+        expect(r.suggestions.size).toBe(0);   // KHD ใช้ table_process ร่วมกัน 2 รายงาน
+        r = matchLocalsToKhd([{ id: 1, kpi_indicators_name: 'ก', table_process: 'tpA' }, { id: 2, kpi_indicators_name: 'ข', table_process: 'tpA' }], [k(5, 'tpA', 'ค')]);
+        expect(r.suggestions.size).toBe(0);   // ระบบใช้ table_process ร่วมกัน 2 ตัว
     });
 });
 
@@ -95,6 +105,7 @@ beforeAll(async () => {
     ids.taken = await add('test_khdmatch T', 'test_khdmatch_a', '940001', null);      // รหัสซ้ำกับ A (table_process ร่วมกับ A ได้)
     ids.hdc = await add('test_khdmatch H', 'test_khdmatch_h', null, 940002);          // ตัวชี้วัด hdc ของระบบ
     await db.query("UPDATE kpi_indicators SET data_source = 'hdc' WHERE id = ?", [ids.hdc]);
+    ids.tp = await add('test_khdmatch ชื่อเดิม', 'test_khdmatch_tp', null, null);    // KHD เปลี่ยนชื่อ — แนะนำ 940006 จาก table_process
 }, 60000);
 afterAll(async () => {
     await db.query("DELETE FROM kpi_indicators WHERE kpi_indicators_name LIKE 'test\\_khdmatch%'");
@@ -102,14 +113,13 @@ afterAll(async () => {
 });
 
 describe('GET /report-compare — คีย์ report_id ↔ รหัสอ้างอิง', () => {
-    test('เฉพาะรายงานของปีงบ + key_in, จับคู่ด้วยรหัสเท่านั้น, รหัสที่แนะนำ, ตัวชี้วัดนอกปีงบ = missing_remote + khd_other_year', async () => {
+    test('รายงานของปีงบทั้ง key_in และ hdc, จับคู่ด้วยรหัสเท่านั้น, รหัสที่แนะนำ, ตัวชี้วัดนอกปีงบ = missing_remote + khd_other_year', async () => {
         const res = await request(app).get(api('/report-compare?year_bh=2570')).set('Authorization', `Bearer ${saToken}`);
         expect(res.status).toBe(200);
         const items = res.body.items;
         expect(items.some(i => i.khd_report_id === 940009)).toBe(false);   // รายงานปีงบ 2569 ไม่แสดง
-        expect(items.some(i => i.khd_report_id === 940002)).toBe(false);   // รายงาน hdc ไม่แสดง
-        expect(res.body.summary).toEqual(expect.objectContaining({ khd_year_total: 4, khd_year_active: 3, by_source: { excel: 4 } }));
-        expect(res.body.summary.local_hdc_skipped).toBeGreaterThanOrEqual(1);
+        expect(items.some(i => i.khd_report_id === 940002)).toBe(true);    // รายงาน hdc แสดงด้วย (16 ธ.ค. 2569)
+        expect(res.body.summary).toEqual(expect.objectContaining({ khd_year_total: 6, khd_year_active: 5, by_source: { excel: 5, hdc: 1 }, local_hdc_skipped: 0 }));
         const byLocal = (id) => items.find(i => i.local_id === id);
         expect(byLocal(ids.a)).toEqual(expect.objectContaining({ status: 'match', match_by: 'kpi_indicators_id', ref_match: true, link_match: true }));
         expect(byLocal(ids.dupRef)).toEqual(expect.objectContaining({ khd_report_id: 940003, match_by: 'kpi_indicators_id', status: 'tp_different', khd_is_active: 0 }));
@@ -121,9 +131,16 @@ describe('GET /report-compare — คีย์ report_id ↔ รหัสอ้�
         expect(byLocal(ids.taken)).toEqual(expect.objectContaining({ status: 'missing_remote', ref_taken_by: expect.objectContaining({ id: ids.a }) }));
         expect(byLocal(ids.old)).toEqual(expect.objectContaining({ status: 'missing_remote', khd_other_year: ['2569'] }));
         expect(byLocal(ids.b)).toEqual(expect.objectContaining({ status: 'missing_remote', khd_report_id: null, ref_suggest: null }));
-        expect(byLocal(ids.hdc)).toBeUndefined();
-        expect(items.every(i => i.khd_data_source == null || i.khd_data_source === 'excel')).toBe(true);
-        expect(res.body.summary.ref_different).toBe(2);   // d, e
+        // ตัวชี้วัด hdc ของระบบเทียบด้วย — แนะนำรายงาน hdc 940002 จากลิงก์
+        expect(byLocal(ids.hdc)).toEqual(expect.objectContaining({ status: 'missing_remote', ref_suggest: expect.objectContaining({ report_id: 940002, by: 'khd_report_id' }) }));
+        expect(byLocal(ids.tp)).toEqual(expect.objectContaining({ status: 'missing_remote', ref_suggest: expect.objectContaining({ report_id: 940006, by: 'table_process' }) }));
+        expect(res.body.summary.ref_different).toBe(4);   // d, e, hdc, tp
+        // หัวข้อใหม่ (16 ธ.ค. 2569): ประเภท HDC/key_in, สถานะเปิดใช้งานของปีงบ, รหัสตัวชี้วัด
+        expect(byLocal(ids.a)).toEqual(expect.objectContaining({ khd_source: 'excel', local_source: null, source_match: false,
+            active_match: true, khd_report_code: 'TEST_KHDMATCH_A', local_kpi_indicators_code: null, code_match: false }));
+        expect(byLocal(ids.dupRef)).toEqual(expect.objectContaining({ khd_active: 0, local_active: 1, active_match: false }));
+        expect(res.body.summary).toEqual(expect.objectContaining({ source_different: expect.any(Number), active_different: 1, code_different: expect.any(Number) }));
+        expect(res.body.summary.source_different).toBeGreaterThanOrEqual(2);
         expect(res.body.summary.ref_taken).toBeGreaterThanOrEqual(1);
     });
 });
@@ -151,5 +168,29 @@ describe('POST /indicators/apply-khd-ref', () => {
         expect((await refOf(ids.c)).kpi_indicators_id).toBeNull();
         expect((await post(hosToken, { ids: [ids.c] })).status).toBe(403);
         expect((await post(saToken, { ids: [] })).status).toBe(400);
+    });
+});
+
+describe('POST /indicators/apply-khd-fields — ใช้ค่า KHD: ประเภท HDC/key_in, สถานะเปิดใช้งาน, รหัสตัวชี้วัด (16 ธ.ค. 2569)', () => {
+    const post = (tok, body) => request(app).post(api('/indicators/apply-khd-fields')).set('Authorization', `Bearer ${tok}`).send(body);
+    const row = async (id) => (await db.query('SELECT data_source, kpi_indicators_code, is_active FROM kpi_indicators_fy WHERE id = ? AND fiscal_year = 2570', [id]))[0][0];
+    test('ปรับเฉพาะหัวข้อที่เลือกที่ต่างจริง | ไม่อยู่ในปีงบ KHD = ข้าม | log', async () => {
+        await db.query("UPDATE kpi_indicators SET data_source = NULL, kpi_indicators_code = NULL, is_active = 1 WHERE id IN (?)", [[ids.a, ids.dupRef]]);
+        const res = await post(saToken, { ids: [ids.a, ids.dupRef, ids.c], year_bh: '2570', parts: ['source', 'code'] });
+        expect(res.status).toBe(200);
+        expect(await row(ids.a)).toEqual({ data_source: 'excel', kpi_indicators_code: 'TEST_KHDMATCH_A', is_active: 1 });
+        expect((await row(ids.dupRef)).is_active).toBe(1);   // ไม่ได้เลือกหัวข้อสถานะ — ไม่เปลี่ยน
+        expect(res.body.skipped.find(s => s.id === ids.c).reason).toMatch(/ไม่อยู่ในปีงบ 2570 ของ KHD/);
+        const res2 = await post(saToken, { ids: [ids.a, ids.dupRef], year_bh: '2570', parts: ['active'] });
+        expect(res2.body.updated.map(u => u.id)).toEqual([ids.dupRef]);
+        expect((await row(ids.dupRef)).is_active).toBe(0);   // KHD ปีงบ 2570 ปิดใช้งาน
+        expect(res2.body.skipped.find(s => s.id === ids.a).reason).toBe('ตรงกันอยู่แล้ว');
+        const [[log]] = await db.query("SELECT COUNT(*) AS n FROM system_logs WHERE action_type = 'APPLY_KHD_FIELDS' AND new_value LIKE ?", [`%"id":${ids.dupRef}%`]);
+        expect(log.n).toBeGreaterThanOrEqual(1);
+    });
+    test('สิทธิ์ / ข้อมูลไม่ครบ', async () => {
+        expect((await post(hosToken, { ids: [ids.a], parts: ['source'] })).status).toBe(403);
+        expect((await post(saToken, { ids: [], parts: ['source'] })).status).toBe(400);
+        expect((await post(saToken, { ids: [ids.a], parts: ['name'] })).status).toBe(400);
     });
 });

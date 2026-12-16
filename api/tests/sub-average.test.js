@@ -47,7 +47,7 @@ beforeAll(async () => {
     subs.b = await addSub('test_sub_b', '80');
     subs.c = await addSub('test_sub_c', '60');
     subs.off = await addSub('test_sub_off', '100', 0); // ปิดใช้งาน — ไม่นับเป็นตัวหาร และไม่รวมผลงาน
-});
+}, 60000);   // เริ่มระบบ + migration ใช้เวลาเกินค่าตั้งต้น 5 วินาทีของ jest (16 ธ.ค. 2569)
 
 afterAll(async () => {
     const ids = Object.values(subs);

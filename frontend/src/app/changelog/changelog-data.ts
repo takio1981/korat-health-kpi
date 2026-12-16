@@ -5,6 +5,14 @@ export interface ChangelogEntry { version: string; date: string; changes: Change
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2569.12.16',
+    date: '16 ธันวาคม 2569',
+    changes: [
+      { type: 'improve', text: 'เทียบตัวชี้วัดกับ KHD ครบขึ้น: นำรายงาน HDC มาเทียบด้วย (เดิมเฉพาะ key_in) และเพิ่มหัวข้อ ประเภท HDC/key_in, สถานะเปิดใช้งานของปีงบ, รหัสตัวชี้วัด (report_code) — มีชิปกรองและปุ่ม "ใช้ค่า KHD" ในหน้าต่างรายละเอียดความแตกต่าง' },
+      { type: 'improve', text: 'ตัวชี้วัดที่ KHD เปลี่ยนชื่อแล้วหาคู่ไม่เจอ: ระบบแนะนำรหัสอ้างอิงจาก table_process ที่ตรงกันรายการเดียว ให้กด "ใช้รหัส KHD"' },
+    ]
+  },
+  {
     version: '2569.12.15',
     date: '15 ธันวาคม 2569',
     changes: [

@@ -405,6 +405,26 @@ describe('KpiManageComponent', () => {
       expect(await p).toBe('ปิดส่งออก KHD 1 ตัว');
     });
 
+    it('ประเภท HDC/key_in / สถานะเปิดใช้งาน / รหัสตัวชี้วัด (16 ธ.ค. 2569): นับชิป + ใช้ค่า KHD ผ่าน apply-khd-fields', async () => {
+      component.indicators.push({ id: 61, kpi_indicators_name: 'ฉ', table_process: 'tp61', is_active: 1, data_source: 'excel', kpi_indicators_code: 'A' });
+      component.khdCompareMap.set('tp61', { status: 'match', table_process: 'tp61', khd_report_id: 81, khd_data_source: 'hdc', khd_report_code: 'B', active_match: false, local_active: 1, khd_active: 0 });
+      expect(component.khdCounts).toEqual(expect.objectContaining({ source: 1, active: 1, code: 1 }));
+      component.filterKhdStatus = 'active';
+      component.applyFilter();
+      expect(component.filteredIndicators.map((i: any) => i.id)).toEqual([61]);
+      component.canEditData = true;
+      component.openKhdDiff();
+      expect(component.khdApplyCounts['source']).toBe(1);
+      expect(component.khdApplyCounts['active']).toBe(1);
+      expect(component.khdApplyCounts['code']).toBe(1);
+      const http = TestBed.inject(HttpTestingController);
+      const p = component.runKhdApplyKind('active', component.khdDiffAll.filter(r => r.kind === 'active'));
+      const req = http.expectOne(r => r.url.includes('/indicators/apply-khd-fields'));
+      expect(req.request.body).toEqual({ ids: [61], year_bh: component.khdCompareYear, parts: ['active'] });
+      req.flush({ success: true, message: 'ปรับสถานะเปิดใช้งานให้เท่ากับ KHD 1 ตัวชี้วัด' });
+      expect(await p).toBe('ปรับสถานะเปิดใช้งานให้เท่ากับ KHD 1 ตัวชี้วัด');
+    });
+
     it('table_process ทั้งหัวข้อ: เรียกทีละตัว ตัวที่ server ปฏิเสธถูกข้ามพร้อมเหตุผล', async () => {
       component.indicators.push(
         { id: 51, kpi_indicators_name: 'ก', table_process: 'tp51', is_active: 1 },

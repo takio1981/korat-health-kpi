@@ -4,12 +4,34 @@ import { KHD_TYPE_KEYS, KHD_TYPE_LABEL, typesText, hostypeText } from './khd-typ
 
 // 30 พ.ย. 2569 (ตัวชี้วัดรายปีงบ — ค่าจาก KHD report_fiscal_year_config): in_year / weight / yut → "ดึงค่าทั้งปีงบจาก KHD", upload → ปิดส่งออก KHD
 export type KhdDiffKind = 'ref' | 'name' | 'table_process' | 'criteria' | 'types' | 'hostype' | 'fiscal_year' | 'dept' | 'main' | 'status'
-  | 'in_year' | 'weight' | 'yut' | 'upload';
+  | 'in_year' | 'weight' | 'yut' | 'upload' | 'source' | 'active' | 'code';
 export const KHD_DIFF_KIND_LABEL: Record<KhdDiffKind, string> = {
   ref: 'รหัสอ้างอิง', name: 'ชื่อตัวชี้วัด', table_process: 'table_process', criteria: 'เกณฑ์', types: 'ประเภทตัวชี้วัด', hostype: 'ประเภทหน่วยบริการ', fiscal_year: 'ปีงบประมาณ',
   dept: 'กลุ่มงาน', main: 'หมวดหมู่หลัก', status: 'สถานะใน KHD',
   in_year: 'อยู่ในปีงบ', weight: 'น้ำหนัก', yut: 'ยุทธศาสตร์', upload: 'KHD อัปโหลด Excel เอง',
+  source: 'ประเภท HDC/key_in', active: 'สถานะเปิดใช้งาน (ปีงบ)', code: 'รหัสตัวชี้วัด',
 };
+/** หัวข้อที่ปรับด้วย POST /indicators/apply-khd-fields (16 ธ.ค. 2569) */
+export const KHD_FIELD_KINDS: KhdDiffKind[] = ['source', 'active', 'code'];
+
+// ===== ประเภท HDC/key_in + รหัสตัวชี้วัด (16 ธ.ค. 2569) — เทียบจากค่าปัจจุบันของตัวชี้วัด (ใช้ค่า KHD แล้วเห็นผลทันที) =====
+const normSource = (v: any): string | null => { const s = String(v ?? '').trim().toLowerCase(); return s || null; };
+const codeOf = (v: any): string | null => { const s = String(v ?? '').trim(); return s || null; };
+const paired = (k: any) => !!k && k.status !== 'missing_remote' && k.status !== 'missing_local';
+/** แหล่งข้อมูล → ข้อความ: excel = key_in, hdc = HDC */
+export function sourceText(v: any): string {
+  const s = normSource(v);
+  return s === 'excel' ? 'key_in' : s === 'hdc' ? 'HDC' : s ? s : 'ไม่ระบุ (local-only)';
+}
+/** null = เทียบไม่ได้ (ไม่มีคู่ / KHD ไม่ระบุ) */
+export function khdSourceMatch(item: any, khd: any): boolean | null {
+  if (!paired(khd) || normSource(khd.khd_data_source) === null) return null;
+  return normSource(khd.khd_data_source) === normSource(item?.data_source);
+}
+export function khdCodeMatch(item: any, khd: any): boolean | null {
+  if (!paired(khd) || codeOf(khd.khd_report_code) === null) return null;
+  return codeOf(khd.khd_report_code) === codeOf(item?.kpi_indicators_code);
+}
 /** หัวข้อที่ปรับด้วย "ดึงค่าทั้งปีงบจาก KHD" (POST /indicators/apply-khd-year) */
 export const KHD_YEAR_KINDS: KhdDiffKind[] = ['in_year', 'weight', 'yut'];
 
@@ -45,7 +67,8 @@ export function khdTpDetail(k: any): string {
 /** ป้ายวิธีจับคู่/ที่มาของรหัสที่แนะนำ (services/khd-match.js) */
 export function khdMatchByDetail(by: any): string {
   return by === 'kpi_indicators_id' ? 'จับคู่ด้วยรหัสอ้างอิง' : by === 'khd_report_id' ? 'แนะนำจากลิงก์ KHD (khd_report_id)'
-    : by === 'name' ? 'แนะนำจากชื่อตัวชี้วัดที่ตรงกัน' : '';
+    : by === 'name' ? 'แนะนำจากชื่อตัวชี้วัดที่ตรงกัน'
+    : by === 'table_process' ? 'แนะนำจาก table_process ที่ตรงกัน (ชื่อใน KHD เปลี่ยนแล้ว)' : '';
 }
 /** ข้อความสำหรับใส่ใน HTML ของกล่องยืนยัน */
 export function escapeHtmlText(t: any): string {
@@ -211,6 +234,17 @@ export function buildKhdDiffRows(indicators: any[], ctx: KhdDiffContext): KhdDif
       const nameOf = ctx.yutName;
       rows.push({ ...base, kind: 'yut', local: (k.local_yut_id ? (nameOf?.(k.local_yut_id) || '#' + k.local_yut_id) : 'ไม่ระบุ'),
         khd: k.khd_yut_value || '-', detail: 'main_yut_id ของ KHD ' + (k.khd_main_yut_id ?? '-') });
+    }
+    // ประเภท HDC/key_in, สถานะเปิดใช้งานของปีงบ, รหัสตัวชี้วัด (16 ธ.ค. 2569)
+    if (khdSourceMatch(it, k) === false) {
+      rows.push({ ...base, kind: 'source', local: sourceText(it.data_source), khd: sourceText(k.khd_data_source), detail: 'ประเภทแหล่งข้อมูลของรายงานใน KHD (reports.data_source)' });
+    }
+    if (k.active_match === false) {
+      const t = (v: any) => (Number(v) ? 'เปิดใช้งาน' : 'ปิดใช้งาน');
+      rows.push({ ...base, kind: 'active', local: t(k.local_active), khd: t(k.khd_active), detail: 'สถานะของปีงบ ' + (ctx.yearBh || '') + ' (KHD: ค่าของปีงบก่อน แล้วจึงค่าหลักของรายงาน)' });
+    }
+    if (khdCodeMatch(it, k) === false) {
+      rows.push({ ...base, kind: 'code', local: codeOf(it.kpi_indicators_code) || 'ว่าง', khd: codeOf(k.khd_report_code) || '-', detail: 'รหัสรายงานใน KHD (report_code)' });
     }
     if (k.suggest_disable_by_upload) {
       rows.push({ ...base, kind: 'upload', local: 'ส่งออก KHD อยู่', khd: 'ผู้ดูแลอัปโหลด Excel ขึ้น KHD เอง (upload_excel = 1)', detail: 'แนะนำปิดส่งออก KHD (กันทับค่าที่อัปโหลด)' });

@@ -20,7 +20,8 @@ jest.mock('../db-remote', () => ({
             const mockY = require('./lib/khd-year-mock').khdYearQuery(s, params, mockReports, mockReports.map(r => ({ report_id: r.report_id, fiscal_year: 2570 })));
             if (mockY) return mockY;
             if (/FROM report_fiscal_year_config/.test(s)) return [[]];
-            if (/FROM reports WHERE report_id = \? AND data_source = 'excel'$/.test(s.trim())) return [mockReports.filter(r => r.report_id === Number(params[0]) && r.data_source === 'excel')];
+            if (/FROM reports WHERE report_id = \? AND data_source = 'excel'$/.test(s.trim())) throw new Error('ห้ามกรอง excel แล้ว (16 ธ.ค. 2569 — รายงาน hdc ใช้ได้)');
+            if (/FROM reports WHERE report_id = \?$/.test(s.trim())) return [mockReports.filter(r => r.report_id === Number(params[0]))];
             if (/FROM reports WHERE report_id IN \(\?\)$/.test(s.trim())) return [mockReports.filter(r => params[0].map(Number).includes(r.report_id))];
             throw new Error('KHD จำลองไม่รองรับคำสั่ง: ' + s.slice(0, 120));
         }
