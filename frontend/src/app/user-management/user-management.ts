@@ -16,6 +16,29 @@ import { UserDateFilter, USER_DATE_FIELDS, inUserDateRange, isUserDateFilterActi
 interface UsersFieldDiff { field: string; khd_field?: string; local_value: any; khd_value: any; }
 interface UsersSyncMappingRow { field: string; khd_field: string; excluded: boolean; }
 
+/** สิทธิ์แก้ไขรายบุคคล (users.can_edit_*) — ค่าว่าง = มีสิทธิ์ (ตรงกับ getPermsForUser), super_admin มีสิทธิ์เต็มเสมอ */
+export function userEditPermOn(user: any, field: 'can_edit_actual' | 'can_edit_target'): boolean {
+  if (user?.role === 'super_admin') return true;
+  const v = user?.[field];
+  if (v === undefined || v === null || v === '') return true;
+  return v === true || Number(v) === 1;
+}
+
+/** ข้อความสาเหตุเมื่อบันทึกสิทธิ์การแก้ไขไม่สำเร็จ (17 ธ.ค. 2569) */
+export function permSaveErrorText(err: any): string {
+  const status = Number(err?.status ?? -1);
+  const msg = String(err?.error?.message || '').trim();
+  const withMsg = (reason: string) => msg && msg !== reason ? `${reason} — ${msg}` : reason;
+  if (status === 0) return 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต/เครือข่าย แล้วลองใหม่';
+  if (status === 401) return withMsg('หมดเวลาการเข้าสู่ระบบ หรือ session สิ้นสุดแล้ว — กรุณาเข้าสู่ระบบใหม่');
+  if (status === 403) return withMsg('ไม่มีสิทธิ์จัดการสิทธิ์การแก้ไขของผู้ใช้ (เฉพาะ Super Admin)');
+  if (status === 404) return withMsg('ไม่พบผู้ใช้นี้ในระบบ (อาจถูกลบไปแล้ว) — โหลดรายชื่อใหม่');
+  if (status === 400) return msg || 'ข้อมูลที่ส่งไม่ถูกต้อง';
+  if (status === 429) return 'ส่งคำขอถี่เกินไป — รอสักครู่แล้วลองใหม่';
+  if (status >= 500) return `ระบบขัดข้อง (HTTP ${status})${msg ? ' — ' + msg : ''} — กรุณาลองใหม่หรือแจ้งผู้ดูแลระบบ`;
+  return msg || `บันทึกไม่สำเร็จ${status > 0 ? ` (HTTP ${status})` : ''}`;
+}
+
 @Component({
   selector: 'app-user-management',
   standalone: true,
@@ -1284,23 +1307,38 @@ export class UserManagementComponent implements OnInit {
   permPresetBoth() { this.permForm.can_edit_actual = true; this.permForm.can_edit_target = true; }
   permPresetReadonly() { this.permForm.can_edit_actual = false; this.permForm.can_edit_target = false; }
 
+  /** สิทธิ์แก้ไขของผู้ใช้ (ไอคอนในตารางรายชื่อ) — ค่าว่าง = มีสิทธิ์ (ค่าตั้งต้นเดียวกับ backend), super_admin มีเสมอ */
+  permOn(user: any, field: 'can_edit_actual' | 'can_edit_target'): boolean {
+    return userEditPermOn(user, field);
+  }
+
+  // 17 ธ.ค. 2569: สำเร็จ = ปิดหน้าต่างทันที (แอป zoneless ต้องสั่งวาดใหม่ — เดิมหน้าต่างค้าง),
+  // ไม่สำเร็จ = แจ้งสาเหตุ (เดิม success: false ไม่แจ้งอะไรเลย) และคงหน้าต่างไว้ให้ลองใหม่
   savePermissions() {
-    if (!this.permUser) return;
+    if (!this.permUser || this.permSaving) return;
     this.permSaving = true;
-    this.authService.updateUserPermissions(this.permUser.id, this.permForm.can_edit_actual, this.permForm.can_edit_target).subscribe({
+    this.cdr.detectChanges();
+    const user = this.permUser;
+    const form = { ...this.permForm };
+    this.authService.updateUserPermissions(user.id, form.can_edit_actual, form.can_edit_target).subscribe({
       next: (res) => {
         this.permSaving = false;
-        if (res.success) {
+        if (res?.success) {
           // อัปเดตค่าใน list ทันที
-          this.permUser.can_edit_actual = this.permForm.can_edit_actual ? 1 : 0;
-          this.permUser.can_edit_target = this.permForm.can_edit_target ? 1 : 0;
+          user.can_edit_actual = form.can_edit_actual ? 1 : 0;
+          user.can_edit_target = form.can_edit_target ? 1 : 0;
+          this.closePermModal();
+          this.cdr.detectChanges();
           this.toast.success('บันทึกสิทธิ์สำเร็จ', 'มีผลทันที (ผู้ใช้ refresh หน้าจะเห็นผล)');
-          this.showPermModal = false;
+        } else {
+          this.cdr.detectChanges();
+          Swal.fire({ icon: 'error', title: 'บันทึกสิทธิ์ไม่สำเร็จ', text: res?.message || 'ระบบไม่ได้ยืนยันการบันทึก — กรุณาลองใหม่' });
         }
       },
       error: (err) => {
         this.permSaving = false;
-        Swal.fire('ผิดพลาด', err.error?.message || 'บันทึกไม่สำเร็จ', 'error');
+        this.cdr.detectChanges();
+        Swal.fire({ icon: 'error', title: 'บันทึกสิทธิ์ไม่สำเร็จ', text: permSaveErrorText(err) });
       }
     });
   }

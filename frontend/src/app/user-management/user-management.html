@@ -185,6 +185,15 @@
           <div class="text-gray-500"><i class="fas fa-envelope mr-1 w-4 text-center"></i>{{ user.email || '-' }}</div>
           <div class="text-gray-500" data-cell="registered_at"><i class="fas fa-user-plus mr-1 w-4 text-center"></i>ลงทะเบียน: {{ thaiDateTime(user.registered_at) || 'ไม่มีข้อมูล' }}</div>
           <div class="text-gray-500" data-cell="approved_at"><i class="fas fa-user-check mr-1 w-4 text-center"></i>อนุมัติ: {{ thaiDateTime(user.approved_at) || 'ไม่มีข้อมูล' }}</div>
+          <!-- สิทธิ์การแก้ไขในหน้าบันทึกผลงาน (17 ธ.ค. 2569) -->
+          <div class="col-span-2 flex items-center gap-1 text-gray-500" data-cell="edit-perms"><i class="fas fa-user-shield mr-1 w-4 text-center"></i>สิทธิ์แก้ไข:
+            <span class="edit-perm inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold" data-perm="actual" [attr.data-on]="permOn(user, 'can_edit_actual')"
+                  [ngClass]="permOn(user, 'can_edit_actual') ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400 line-through'"
+                  [title]="permOn(user, 'can_edit_actual') ? 'แก้ไขผลงานได้' : 'แก้ไขผลงานไม่ได้'"><i class="fas fa-chart-line"></i>ผลงาน</span>
+            <span class="edit-perm inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold" data-perm="target" [attr.data-on]="permOn(user, 'can_edit_target')"
+                  [ngClass]="permOn(user, 'can_edit_target') ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-400 line-through'"
+                  [title]="permOn(user, 'can_edit_target') ? 'แก้ไขเป้าหมายได้' : 'แก้ไขเป้าหมายไม่ได้'"><i class="fas fa-bullseye"></i>เป้าหมาย</span>
+          </div>
         </div>
         <!-- Status + Active -->
         <div class="flex items-center justify-between pt-1 border-t border-gray-100">
@@ -264,6 +273,15 @@
                                'bg-blue-100 text-blue-800'">
                 {{ user.role === 'super_admin' ? 'Super Admin' : user.role === 'admin_ssj' ? 'Admin SSJ' : user.role === 'admin_cup' ? 'Admin CUP' : user.role === 'admin_hos' ? 'Admin รพ.' : user.role === 'admin_sso' ? 'Admin รพ.สต.' : user.role === 'user_cup' ? 'User CUP' : user.role === 'user_ssj' ? 'User SSJ' : user.role === 'user_sso' ? 'User รพ.สต.' : 'User รพ.' }}
               </span>
+              <!-- สิทธิ์การแก้ไขในหน้าบันทึกผลงาน (17 ธ.ค. 2569) -->
+              <div class="mt-1.5 flex items-center gap-1 whitespace-nowrap" data-cell="edit-perms">
+                <span class="edit-perm inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold" data-perm="actual" [attr.data-on]="permOn(user, 'can_edit_actual')"
+                      [ngClass]="permOn(user, 'can_edit_actual') ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400 line-through'"
+                      [title]="permOn(user, 'can_edit_actual') ? 'แก้ไขผลงานได้' : 'แก้ไขผลงานไม่ได้'"><i class="fas fa-chart-line"></i>ผลงาน</span>
+                <span class="edit-perm inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold" data-perm="target" [attr.data-on]="permOn(user, 'can_edit_target')"
+                      [ngClass]="permOn(user, 'can_edit_target') ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-400 line-through'"
+                      [title]="permOn(user, 'can_edit_target') ? 'แก้ไขเป้าหมายได้' : 'แก้ไขเป้าหมายไม่ได้'"><i class="fas fa-bullseye"></i>เป้าหมาย</span>
+              </div>
             </td>
             <td class="px-4 py-3 text-gray-600 text-sm">{{ user.dept_name || '-' }}
               <div *ngIf="user.extra_dept_names" class="text-[10px] text-blue-700 font-bold" [title]="'กลุ่มงานเพิ่มเติม: ' + user.extra_dept_names"><i class="fas fa-plus mr-0.5"></i>{{ user.extra_dept_names }}</div>

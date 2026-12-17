@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
-import { UserManagementComponent } from './user-management';
+import { UserManagementComponent, permSaveErrorText, userEditPermOn } from './user-management';
+import Swal from 'sweetalert2';
 import { testProviders } from '../testing/test-providers';
 
 describe('UserManagementComponent', () => {
@@ -27,6 +28,82 @@ describe('UserManagementComponent', () => {
   ];
 
   const EMPTY_STATS = { success: true, summary: { total: 0, active: 0, pending: 0, rejected: 0, disabled: 0, approved: 0 }, byRole: [], byDistrict: [], byHospital: [], byDept: [] };
+
+  // 17 ธ.ค. 2569: บันทึกสิทธิ์สำเร็จ = ปิดหน้าต่าง, ไม่สำเร็จ = แจ้งสาเหตุ + ไอคอนสิทธิ์ในตารางรายชื่อ
+  describe('สิทธิ์การแก้ไขรายบุคคล', () => {
+    it('userEditPermOn: ค่าว่าง = มีสิทธิ์, 0 = ไม่มี, super_admin มีเสมอ', () => {
+      expect(userEditPermOn({ role: 'user_hos' }, 'can_edit_target')).toBe(true);
+      expect(userEditPermOn({ role: 'user_hos', can_edit_target: 0 }, 'can_edit_target')).toBe(false);
+      expect(userEditPermOn({ role: 'user_hos', can_edit_target: '0' }, 'can_edit_target')).toBe(false);
+      expect(userEditPermOn({ role: 'user_hos', can_edit_actual: 1 }, 'can_edit_actual')).toBe(true);
+      expect(userEditPermOn({ role: 'super_admin', can_edit_target: 0 }, 'can_edit_target')).toBe(true);
+    });
+
+    it('permSaveErrorText: แจ้งสาเหตุตามสถานะ', () => {
+      expect(permSaveErrorText({ status: 0 })).toContain('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+      expect(permSaveErrorText({ status: 403, error: { message: 'Access Denied' } })).toContain('ไม่มีสิทธิ์จัดการสิทธิ์');
+      expect(permSaveErrorText({ status: 403, error: { message: 'Access Denied' } })).toContain('Access Denied');
+      expect(permSaveErrorText({ status: 404, error: { message: 'ไม่พบผู้ใช้' } })).toContain('ไม่พบผู้ใช้นี้ในระบบ');
+      expect(permSaveErrorText({ status: 400, error: { message: 'ไม่สามารถแก้สิทธิ์ super_admin ได้' } })).toBe('ไม่สามารถแก้สิทธิ์ super_admin ได้');
+      expect(permSaveErrorText({ status: 500, error: { message: 'ER_LOCK' } })).toContain('HTTP 500');
+      expect(permSaveErrorText({ status: 401 })).toContain('เข้าสู่ระบบใหม่');
+    });
+
+    it('ตารางรายชื่อแสดงไอคอนสิทธิ์ผลงาน/เป้าหมายของแต่ละคน', () => {
+      fixture.detectChanges();
+      component.activeTab = 'list';
+      component.users = [{ ...users[0], can_edit_actual: 1, can_edit_target: 0 }, { ...users[1], can_edit_actual: 1, can_edit_target: 1 }];
+      component.applyFilters();
+      rerender();
+      const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('table td [data-cell="edit-perms"]')];
+      expect(cells.length).toBe(2);
+      const state = (c: Element) => [...c.querySelectorAll('[data-perm]')].map(e => e.getAttribute('data-perm') + '=' + e.getAttribute('data-on'));
+      expect(state(cells[0])).toEqual(['actual=true', 'target=false']);
+      expect(state(cells[1])).toEqual(['actual=true', 'target=true']);
+    });
+
+    it('บันทึกสำเร็จ → ปิดหน้าต่างทันที และไอคอนในตารางเปลี่ยนตาม', () => {
+      fixture.detectChanges();
+      http.match(() => true).forEach(r => r.flush(r.request.url.endsWith('/users/stats') ? EMPTY_STATS : { success: true, data: [] }));
+      const u: any = { ...users[0], can_edit_actual: 1, can_edit_target: 1 };
+      component.activeTab = 'list';
+      component.users = [u];
+      component.applyFilters();
+      component.openPermModal(u);
+      rerender();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('จัดการสิทธิ์การแก้ไข');
+      component.permForm.can_edit_target = false;
+      component.savePermissions();
+      const req = http.expectOne(r => r.url.endsWith('/users/1/permissions'));
+      expect(req.request.body).toEqual({ can_edit_actual: true, can_edit_target: false });
+      req.flush({ success: true });
+      expect(component.showPermModal).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('จัดการสิทธิ์การแก้ไข');
+      expect(u.can_edit_target).toBe(0);
+      const cell = (fixture.nativeElement as HTMLElement).querySelector('table td [data-perm="target"]');
+      expect(cell?.getAttribute('data-on')).toBe('false');
+    });
+
+    it('บันทึกไม่สำเร็จ → แจ้งสาเหตุ และคงหน้าต่างไว้ (ทั้ง HTTP error และ success: false)', () => {
+      const fire = vi.spyOn(Swal, 'fire').mockResolvedValue({} as any);
+      fixture.detectChanges();
+      http.match(() => true).forEach(r => r.flush(r.request.url.endsWith('/users/stats') ? EMPTY_STATS : { success: true, data: [] }));
+      const u: any = { ...users[0], can_edit_actual: 1, can_edit_target: 1 };
+      component.openPermModal(u);
+      component.permForm.can_edit_target = false;
+      component.savePermissions();
+      http.expectOne(r => r.url.endsWith('/users/1/permissions')).flush({ success: false, message: 'Access Denied' }, { status: 403, statusText: 'Forbidden' });
+      expect(component.showPermModal).toBe(true);
+      expect(component.permSaving).toBe(false);
+      expect(u.can_edit_target).toBe(1);
+      expect((fire.mock.calls.at(-1)![0] as any).text).toContain('ไม่มีสิทธิ์จัดการสิทธิ์');
+      component.savePermissions();
+      http.expectOne(r => r.url.endsWith('/users/1/permissions')).flush({ success: false, message: 'บันทึกไม่ได้เพราะ X' });
+      expect(component.showPermModal).toBe(true);
+      expect((fire.mock.calls.at(-1)![0] as any).text).toBe('บันทึกไม่ได้เพราะ X');
+      fire.mockRestore();
+    });
+  });
 
   it('should create', () => {
     expect(component).toBeTruthy();
