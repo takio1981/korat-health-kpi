@@ -47,7 +47,7 @@ apiRouter.get('/kpi-template', authenticateToken, async (req, res) => {
                 i.required_off_types,
                 i.result_formula,
                 i.is_cumulative,
-                i.quarter_mode,
+                i.quarter_mode, i.value_format,
                 i.r9, i.moph, i.ssj, i.rmw, i.other, i.ceo_policy, i.inspection_kpi,
                 i.is_active,
                 ${fyYear ? 'i.in_year, i.fiscal_year, i.yut,' : '1 AS in_year,'}

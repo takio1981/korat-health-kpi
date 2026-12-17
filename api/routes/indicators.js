@@ -23,6 +23,8 @@ const { currentFiscalYear } = require('../core/fiscal-year');
 const { refreshKhdReportsSnapshot, getSnapshotStatus } = require('../services/khd-snapshot');
 const { khdLimiter } = require('../core/security');
 const { normYear, upsertIndicatorYear, ensureIndicatorInYear, removeIndicatorsFromYear, copyYear, yearsOfIndicators, syncIndicatorYears } = require('../services/indicator-fy');
+const { normalizeValueFormat, parseValueFormat } = require('../kpi-value-format');
+const { checkValueFormatInput, valueFormatError, loadValueFormats } = require('../services/value-format');
 
 // --- CRUD Main Yut (ยุทธศาสตร์) ---
 apiRouter.get('/main-yut', authenticateToken, async (req, res) => {
@@ -294,6 +296,9 @@ apiRouter.post('/indicators', authenticateToken, requireAction('kpi-manage', 'ad
     if (formula.error) return res.status(400).json({ success: false, message: formula.error });
     const pctF = parseFormulaInput(req.body.pct_formula, cvKeys, ['result'], 'สูตรร้อยละ');
     if (pctF.error) return res.status(400).json({ success: false, message: pctF.error });
+    // รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569)
+    const vfc = checkValueFormatInput({ ...req.body, result_formula: formula.value }, {}, 'indicator');
+    if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
     if (req.body.khd_fiscal_year !== undefined && invalidFiscalYears(req.body.khd_fiscal_year).length) {
         return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง: ' + invalidFiscalYears(req.body.khd_fiscal_year).join(', ') + ' (ใช้ปี พ.ศ. 4 หลัก)' });
     }
@@ -343,8 +348,9 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
     // ค่าเพิ่มเติมที่ตั้งชื่อเอง + สูตรร้อยละ — ไม่ส่ง custom_vars/pct_formula มา = ใช้ค่าเดิม (ผู้เรียกเดิมไม่กระทบ)
     let cvKeys;
     let pctRaw = req.body.pct_formula;
+    let curRow = {};
     {
-        const [cur] = await db.query('SELECT custom_vars, pct_formula, table_process FROM kpi_indicators WHERE id = ?', [req.params.id]).catch(() => [[]]);
+        const [cur] = await db.query('SELECT custom_vars, pct_formula, table_process, value_format, is_cumulative, result_manual, pct_manual, quarter_mode, target_monthly, target_percentage, criterion FROM kpi_indicators WHERE id = ?', [req.params.id]).catch(() => [[]]);
         // ตรวจรูปแบบ table_process เฉพาะเมื่อเปลี่ยนค่า (12 พ.ย. 2569): ข้อมูลเดิมบางตัวมีขีดกลาง (เช่น kpi-main-2568-1901)
         // เดิมตรวจทุกครั้ง → แก้ไขตัวชี้วัดนั้นไม่ได้เลยแม้ไม่ได้แตะ table_process (400 บน production)
         if (table_process && table_process !== (cur[0]?.table_process ?? null) && !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(table_process)) {
@@ -354,11 +360,15 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
         if (cvars.error) return res.status(400).json({ success: false, message: cvars.error });
         cvKeys = cvars.list.map(v => v.key);
         if (pctRaw === undefined && cur[0]) pctRaw = cur[0].pct_formula;
+        curRow = cur[0] || {};
     }
     const formula = parseFormulaInput(result_formula, cvKeys);
     if (formula.error) return res.status(400).json({ success: false, message: formula.error });
     const pctF = parseFormulaInput(pctRaw, cvKeys, ['result'], 'สูตรร้อยละ');
     if (pctF.error) return res.status(400).json({ success: false, message: pctF.error });
+    // รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569) — ไม่ส่ง value_format = ใช้ค่าเดิม (ยังตรวจร่วมกับช่องที่ส่งมา)
+    const vfc = checkValueFormatInput({ ...req.body, result_formula: formula.value, is_cumulative: req.body.is_cumulative ? 1 : 0 }, curRow, 'indicator');
+    if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
     if (req.body.khd_fiscal_year !== undefined && invalidFiscalYears(req.body.khd_fiscal_year).length) {
         return res.status(400).json({ success: false, message: 'ปีงบประมาณไม่ถูกต้อง: ' + invalidFiscalYears(req.body.khd_fiscal_year).join(', ') + ' (ใช้ปี พ.ศ. 4 หลัก)' });
     }
@@ -374,8 +384,8 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
         let calcChanged = false; // สูตร/สะสม เปลี่ยน → ต้องคำนวณ kpi_summary ใหม่
         try {
             const [oldRow] = fy
-                ? await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit FROM kpi_indicators_fy WHERE id = ? AND fiscal_year = ?', [req.params.id, fy])
-                : await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit FROM kpi_indicators WHERE id = ?', [req.params.id]);
+                ? await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit, value_format FROM kpi_indicators_fy WHERE id = ? AND fiscal_year = ?', [req.params.id, fy])
+                : await db.query('SELECT kpi_indicators_name, is_active, table_process, target_percentage, criterion, is_cumulative, result_formula, result_manual, pct_manual, target_monthly, quarter_mode, unit, value_format FROM kpi_indicators WHERE id = ?', [req.params.id]);
             if (oldRow[0]) {
                 const o = oldRow[0];
                 const changes = [];
@@ -404,6 +414,12 @@ apiRouter.put('/indicators/:id', authenticateToken, requireAction('kpi-manage', 
                 if (req.body.quarter_mode !== undefined && normalizeQuarterMode(o.quarter_mode) !== normalizeQuarterMode(req.body.quarter_mode)) {
                     const QL = { quarter: 'รายไตรมาส (บันทึกรายไตรมาส)', month_sum: 'รายไตรมาส (รวม 3 เดือน)', month_last: 'รายไตรมาส (เดือนสุดท้าย)', month_avg: 'รายไตรมาส (เฉลี่ย 3 เดือน)' };
                     changes.push(`รอบการวัดผล→${QL[normalizeQuarterMode(req.body.quarter_mode)] || 'รายเดือน'}`);
+                }
+                // รูปแบบการกรอกของผลงาน/วิธีตัดสินเปลี่ยน → คำนวณผ่าน/ไม่ผ่านในตารางสรุปใหม่ (17 ธ.ค. 2569)
+                if (vfc.value !== undefined && (o.value_format || null) !== vfc.value) {
+                    changes.push('รูปแบบการกรอก');
+                    const rk = (v) => { const x = parseValueFormat(v); return JSON.stringify(x ? [x.result || null, x.decide || null] : null); };
+                    if (rk(o.value_format) !== rk(vfc.value)) calcChanged = true;
                 }
                 if (req.body.unit !== undefined && (o.unit || null) !== normalizeUnit(req.body.unit)) changes.push(`หน่วย→${normalizeUnit(req.body.unit) || 'ไม่ระบุ'}`);
                 if (changes.length > 0) diff = `\n📝 เปลี่ยน: ${changes.join(', ')}`;
@@ -575,6 +591,8 @@ apiRouter.post('/sub-indicators', authenticateToken, requireAction('kpi-manage',
             }
         }
         if (!indicator_id || !sub_indicator_name) return res.status(400).json({ success: false, message: 'indicator_id + sub_indicator_name required' });
+        const vfc = checkValueFormatInput(req.body, {}, 'sub');   // รูปแบบการกรอก (17 ธ.ค. 2569)
+        if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
         const [r] = await db.query(
             `INSERT INTO kpi_sub_indicators (indicator_id, parent_sub_id, sub_indicator_name, sub_indicator_code, target_percentage, weight, description, sort_order) VALUES (?,?,?,?,?,?,?,?)`,
             [indicator_id, parentId, sub_indicator_name, sub_indicator_code || null, target_percentage || null, weight || 1, description || null, sort_order || 0]
@@ -614,11 +632,15 @@ apiRouter.post('/sub-indicators/bulk-import', authenticateToken, requireAction('
 apiRouter.put('/sub-indicators/:id', authenticateToken, requireAction('kpi-manage', 'edit'), async (req, res) => {
     try {
         const { sub_indicator_name, sub_indicator_code, target_percentage, weight, description, sort_order, is_active } = req.body;
+        const [[curSub]] = await db.query('SELECT indicator_id, value_format FROM kpi_sub_indicators WHERE id = ?', [req.params.id]);
+        const vfc = checkValueFormatInput(req.body, curSub || {}, 'sub');   // รูปแบบการกรอก (17 ธ.ค. 2569)
+        if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
         await db.query(
             `UPDATE kpi_sub_indicators SET sub_indicator_name=?, sub_indicator_code=?, target_percentage=?, weight=?, description=?, sort_order=?, is_active=? WHERE id=?`,
             [sub_indicator_name, sub_indicator_code || null, target_percentage || null, weight || 1, description || null, sort_order || 0, is_active ? 1 : 0, req.params.id]
         );
         await saveHierarchyFields(db, 'kpi_sub_indicators', req.params.id, req.body);
+        if (curSub && vfc.value !== undefined && (curSub.value_format || null) !== vfc.value) await refreshIndicatorAllYears(curSub.indicator_id);   // ผลงานข้อย่อยคิดใหม่
         res.json({ success: true, message: 'แก้ไขสำเร็จ' });
     } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
@@ -665,6 +687,14 @@ apiRouter.put('/sub-indicators/:id/toggle-active', authenticateToken, requireAct
 function normalizeUnit(v) {
     const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
     return t || null;
+}
+
+// คำนวณตารางสรุปของตัวชี้วัดใหม่ทุกปีงบ (ผ่านคิวเดียวกับการบันทึกผลงาน) — ล้มเหลวไม่กระทบการบันทึก
+async function refreshIndicatorAllYears(indicatorId) {
+    try {
+        const [years] = await db.query('SELECT DISTINCT year_bh FROM kpi_results WHERE indicator_id = ? UNION SELECT DISTINCT year_bh FROM kpi_summary WHERE indicator_id = ?', [indicatorId, indicatorId]);
+        if (years.length) await scheduleSummaryRefresh(years.map(y => ({ indicator_id: Number(indicatorId), year_bh: y.year_bh })));
+    } catch (e) { console.error('[value_format] refresh kpi_summary failed:', e.message); }
 }
 
 async function saveHierarchyFields(conn, table, id, body) {
@@ -724,6 +754,13 @@ async function saveHierarchyFields(conn, table, id, body) {
         sets.push('main_yut = ?');
         params.push(Number.isInteger(y) && y > 0 ? y : null);
     }
+    // รูปแบบการกรอก (17 ธ.ค. 2569 — ผู้เรียกตรวจด้วย checkValueFormatInput ก่อนแล้ว) — ไม่ส่ง = ไม่เปลี่ยน
+    if ((table === 'kpi_indicators' || table === 'kpi_sub_indicators') && body && body.value_format !== undefined) {
+        const vf = normalizeValueFormat(body.value_format).value;
+        sets.push('value_format = ?');
+        params.push(vf ? JSON.stringify(vf) : null);
+        if (table === 'kpi_indicators') { sets.push('result_choice = ?'); params.push(vf && vf.result ? 1 : 0); }
+    }
     if (sets.length) await conn.query(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`, [...params, id]);
     // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): ตัวที่แยกปีแล้ว — ช่อง "ปีงบประมาณ" = ปีงบที่ตัวชี้วัดอยู่ (เพิ่ม/เอาออกแถวรายปี, ปีที่มีผลงานแล้วเอาออกไม่ได้)
     if (table === 'kpi_indicators' && body && body.khd_fiscal_year !== undefined) {
@@ -759,16 +796,18 @@ apiRouter.post('/sub-activities', authenticateToken, requireAction('kpi-manage',
         }
         const [si] = await db.query('SELECT id, indicator_id FROM kpi_sub_indicators WHERE id = ?', [sub_indicator_id]);
         if (si.length === 0) return res.status(404).json({ success: false, message: 'ไม่พบตัวชี้วัดย่อย' });
+        const vfc = checkValueFormatInput(req.body, {}, 'activity');   // รูปแบบการกรอก (17 ธ.ค. 2569)
+        if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
         const [tree] = await db.query('SELECT id, parent_sub_id FROM kpi_sub_indicators WHERE indicator_id = ?', [si[0].indicator_id]);
         const maxLevels = await getHierarchyMaxLevels();
         if (subLevelIn(tree, sub_indicator_id) + 1 > maxLevels) {
             return res.status(400).json({ success: false, message: `กิจกรรมต้องอยู่ไม่เกินระดับที่ ${maxLevels}` });
         }
         const [r] = await db.query(
-            `INSERT INTO kpi_sub_activities (sub_indicator_id, activity_name, activity_code, item_no, value_type, target_percentage, sort_order)
-             VALUES (?,?,?,?,?,?,?)`,
+            `INSERT INTO kpi_sub_activities (sub_indicator_id, activity_name, activity_code, item_no, value_type, target_percentage, sort_order, value_format)
+             VALUES (?,?,?,?,?,?,?,?)`,
             [sub_indicator_id, String(activity_name).trim(), activity_code || null, String(item_no || '').trim().slice(0, 20) || null,
-             normalizeActivityType(value_type), target_percentage || null, Number(sort_order) || 0]);
+             normalizeActivityType(value_type), target_percentage || null, Number(sort_order) || 0, vfc.value || null]);
         res.json({ success: true, id: r.insertId, message: 'เพิ่มกิจกรรมสำเร็จ' });
     } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
@@ -777,10 +816,17 @@ apiRouter.put('/sub-activities/:id', authenticateToken, requireAction('kpi-manag
     try {
         const { activity_name, activity_code, item_no, value_type, target_percentage, sort_order, is_active } = req.body;
         if (!activity_name || !String(activity_name).trim()) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อกิจกรรม' });
+        const [[curAct]] = await db.query('SELECT a.value_format, a.value_type, si.indicator_id FROM kpi_sub_activities a JOIN kpi_sub_indicators si ON si.id = a.sub_indicator_id WHERE a.id = ?', [req.params.id]);
+        const vfc = checkValueFormatInput(req.body, curAct || {}, 'activity');   // รูปแบบการกรอก (17 ธ.ค. 2569)
+        if (vfc.error) return res.status(400).json({ success: false, code: 'INVALID_VALUE_FORMAT', message: vfc.error });
         await db.query(
             `UPDATE kpi_sub_activities SET activity_name=?, activity_code=?, item_no=?, value_type=?, target_percentage=?, sort_order=?, is_active=? WHERE id=?`,
             [String(activity_name).trim(), activity_code || null, String(item_no || '').trim().slice(0, 20) || null,
              normalizeActivityType(value_type), target_percentage || null, Number(sort_order) || 0, is_active === undefined || is_active ? 1 : 0, req.params.id]);
+        if (vfc.value !== undefined) {
+            await db.query('UPDATE kpi_sub_activities SET value_format = ? WHERE id = ?', [vfc.value, req.params.id]);
+            if (curAct && (curAct.value_format || null) !== vfc.value) await refreshIndicatorAllYears(curAct.indicator_id);
+        }
         res.json({ success: true, message: 'แก้ไขสำเร็จ' });
     } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
@@ -816,10 +862,10 @@ apiRouter.get('/hierarchy-results', authenticateToken, async (req, res) => {
         const { indicator_id, year_bh, hospcode } = req.query;
         if (!indicator_id || !year_bh || !hospcode) return res.status(400).json({ success: false, message: 'ต้องระบุ indicator_id, year_bh, hospcode' });
         if (!(await canAccessHospcode(req.user, hospcode))) return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูข้อมูลหน่วยบริการนี้' });
-        const [[ind]] = await db.query('SELECT id, item_no, sub_rollup_mode, quarter_mode FROM kpi_indicators WHERE id = ?', [indicator_id]);
+        const [[ind]] = await db.query('SELECT id, item_no, sub_rollup_mode, quarter_mode, value_format FROM kpi_indicators WHERE id = ?', [indicator_id]);
         if (!ind) return res.status(404).json({ success: false, message: 'ไม่พบตัวชี้วัด' });
         const [allSubs] = await db.query(
-            `SELECT id, parent_sub_id, is_active, sub_indicator_name, sub_indicator_code, item_no, rollup_mode, target_percentage, sort_order
+            `SELECT id, parent_sub_id, is_active, sub_indicator_name, sub_indicator_code, item_no, rollup_mode, target_percentage, sort_order, value_format
              FROM kpi_sub_indicators WHERE indicator_id = ? ORDER BY sort_order, id`, [indicator_id]);
         // เฉพาะข้อที่เปิดใช้งานและข้อแม่ทุกชั้นเปิดใช้งาน (ตัวชี้วัดหลายระดับ — 19 ต.ค. 2569)
         const subs = activeSubTree(allSubs).map(({ is_active, ...rest }) => rest);
@@ -827,7 +873,7 @@ apiRouter.get('/hierarchy-results', authenticateToken, async (req, res) => {
         let acts = [], subRes = [], actRes = [];
         if (subIds.length > 0) {
             [acts] = await db.query(
-                `SELECT id, sub_indicator_id, activity_name, activity_code, item_no, value_type, target_percentage, sort_order
+                `SELECT id, sub_indicator_id, activity_name, activity_code, item_no, value_type, target_percentage, sort_order, value_format
                  FROM kpi_sub_activities WHERE sub_indicator_id IN (?) AND is_active = 1 ORDER BY sort_order, id`, [subIds]);
             [subRes] = await db.query(
                 'SELECT sub_indicator_id, month_bh, target_value, actual_value, is_locked FROM kpi_sub_results WHERE sub_indicator_id IN (?) AND year_bh = ? AND hospcode = ?',
@@ -867,8 +913,9 @@ apiRouter.get('/hierarchy-results', authenticateToken, async (req, res) => {
             data: {
                 indicator_id: ind.id, item_no: ind.item_no, sub_rollup_mode: ind.sub_rollup_mode || 'auto', max_levels: await getHierarchyMaxLevels(),
                 quarter_mode: normalizeQuarterMode(ind.quarter_mode) || null,
-                subs: subs.map(x => ({ ...x, rollup_mode: x.rollup_mode || 'manual', ...(subMap.get(x.id) || empty) })),
-                activities: acts.map(a => ({ ...a, ...(actMap.get(a.id) || empty) })),
+                value_format: parseValueFormat(ind.value_format),
+                subs: subs.map(x => ({ ...x, value_format: parseValueFormat(x.value_format), rollup_mode: x.rollup_mode || 'manual', ...(subMap.get(x.id) || empty) })),
+                activities: acts.map(a => ({ ...a, value_format: parseValueFormat(a.value_format), ...(actMap.get(a.id) || empty) })),
             }
         });
     } catch (e) { res.status(500).json({ success: false, message: e.message }); }
@@ -951,6 +998,8 @@ apiRouter.post('/hierarchy-results/save', authenticateToken, async (req, res) =>
         // ตัวชี้วัดหลักบันทึกรายไตรมาส (quarter_mode = 'quarter') → ข้อย่อย/กิจกรรมบันทึกได้เฉพาะเดือนสุดท้ายของไตรมาส (11 พ.ย. 2569)
         const [qInd] = await conn.query("SELECT id FROM kpi_indicators WHERE id IN (?) AND quarter_mode = 'quarter'", [indicatorIds]);
         const quarterIndIds = new Set(qInd.map(r => Number(r.id)));
+        const subFmt = await loadValueFormats(conn, subIds, 'kpi_sub_indicators');
+        const actFmt = await loadValueFormats(conn, actIds, 'kpi_sub_activities');
 
         const upsert = async (table, idCol, id, it, valueType, indicatorId) => {
             let actual = norm(it.actual_value);
@@ -960,6 +1009,13 @@ apiRouter.post('/hierarchy-results/save', authenticateToken, async (req, res) =>
             const [ex] = await conn.query(`SELECT target_value, actual_value FROM ${table} WHERE ${idCol} = ? AND year_bh = ? AND hospcode = ? AND month_bh = ?`,
                 [id, year_bh, hospcode, Number(it.month_bh)]);
             const old = ex[0] || {};
+            // รูปแบบการกรอก (17 ธ.ค. 2569): ค่าที่เปลี่ยนต้องอยู่ในตัวเลือก
+            const vf = (table === 'kpi_sub_results' ? subFmt : actFmt).get(Number(id));
+            if (vf) {
+                const e1 = actual !== null && actual !== String(old.actual_value ?? '').trim() ? valueFormatError(vf, 'result', actual) : null;
+                const e2 = hasTarget && target !== null && target !== String(old.target_value ?? '').trim() ? valueFormatError(vf, 'target', target) : null;
+                if (e1 || e2) throw Object.assign(new Error(e1 || e2), { status: 400, code: 'VALUE_NOT_IN_OPTIONS' });
+            }
             // ค่าใหม่ในเดือนกลางไตรมาส = ปฏิเสธทั้งคำขอ (ค่าเดิมก่อนเปลี่ยนโหมด ส่งกลับ/ล้างได้ — กติกาเดียวกับ /update-kpi)
             if (quarterIndIds.has(Number(indicatorId)) && !isQuarterEntryMonth('quarter', Number(it.month_bh)) && actual !== null
                 && actual !== String(old.actual_value ?? '').trim()) {
@@ -1063,6 +1119,18 @@ apiRouter.post('/sub-results/upsert', authenticateToken, async (req, res) => {
                  WHERE si.id = ?`, [year_bh, hospcode, month_bh, sub_indicator_id]);
             if (q && String(q.actual_value ?? '').trim() !== String(actual_value).trim()) {
                 return res.status(400).json({ success: false, code: 'QUARTER_ENTRY_ONLY', message: QUARTER_ENTRY_MESSAGE });
+            }
+        }
+        // รูปแบบการกรอก (17 ธ.ค. 2569): ค่าที่เปลี่ยนต้องอยู่ในตัวเลือก (ค่าเดิมก่อนตั้งรูปแบบ ส่งกลับได้)
+        {
+            const vf = (await loadValueFormats(db, [sub_indicator_id], 'kpi_sub_indicators')).get(Number(sub_indicator_id));
+            if (vf) {
+                const [[ex]] = await db.query('SELECT target_value, actual_value FROM kpi_sub_results WHERE sub_indicator_id = ? AND year_bh = ? AND hospcode = ? AND month_bh = ?',
+                    [sub_indicator_id, year_bh, hospcode, month_bh]);
+                const changed = (v, o) => String(v ?? '').trim() !== '' && String(v).trim() !== String(o ?? '').trim();
+                const err = (changed(actual_value, ex?.actual_value) && valueFormatError(vf, 'result', actual_value))
+                    || (changed(target_value, ex?.target_value) && valueFormatError(vf, 'target', target_value));
+                if (err) return res.status(400).json({ success: false, code: 'VALUE_NOT_IN_OPTIONS', message: err });
             }
         }
         // ตรวจสอบล็อค (super_admin ข้ามได้) — mirror /update-kpi (ล็อคจะถูก cascade มาจากตัวชี้วัดหลักตอนอนุมัติ)

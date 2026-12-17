@@ -28,6 +28,15 @@ function activityValue(valueType, raw) {
     return rollupNum(raw);
 }
 
+// ค่าของรายการที่กรอกเอง 1 เดือน — ผลงานแบบตัวเลือก (passValues — รูปแบบการกรอก 17 ธ.ค. 2569) = ผ่าน 100 / ไม่ผ่าน 0 / ว่าง null
+function leafValue(n, raw) {
+    if (Array.isArray(n.passValues)) {
+        const s = raw === null || raw === undefined ? '' : String(raw).trim();
+        return s ? (n.passValues.includes(s) ? 100 : 0) : null;
+    }
+    return n.kind === 'activity' ? activityValue(n.valueType, raw) : rollupNum(raw);
+}
+
 // monthVals: { m10: { <รหัสรายการลูก>: ค่า }, ... } → { m10: number|null, ... } (ปัด 4 ตำแหน่ง)
 function rollupMonthly(childCount, monthVals) {
     const out = {};
@@ -101,7 +110,7 @@ function rollupTree(nodes, values) {
             res = { rolled: true, months: rollupMonthly(kids.length, mv) };
         } else {
             const months = {};
-            for (const mk of ROLLUP_MONTH_KEYS) months[mk] = n.kind === 'activity' ? activityValue(n.valueType, raw[mk]) : rollupNum(raw[mk]);
+            for (const mk of ROLLUP_MONTH_KEYS) months[mk] = leafValue(n, raw[mk]);
             res = { rolled: false, months };
         }
         visiting.delete(k);

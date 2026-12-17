@@ -3,6 +3,7 @@
 
 const db = require('../db');
 const kpiRollup = require('../kpi-rollup');
+const vfm = require('../kpi-value-format');
 
 // ========== ตัวชี้วัดหลายระดับแบบต้นไม้ (19 ต.ค. 2569) ==========
 // ข้อย่อยมีข้อแม่เป็นข้อย่อยได้ (kpi_sub_indicators.parent_sub_id) — ทุกข้อเก็บ indicator_id ของตัวชี้วัดหลักเสมอ จึงใช้ JOIN เดิม
@@ -90,20 +91,20 @@ async function loadEffectiveSubMonthly(conn, { indicatorId, yearBh, hospcode } =
     const sw = [], sp = [];
     if (indicatorId) { sw.push('indicator_id = ?'); sp.push(indicatorId); }
     const [allSubs] = await conn.query(
-        `SELECT id, indicator_id, parent_sub_id, is_active, target_percentage, rollup_mode FROM kpi_sub_indicators ${sw.length ? 'WHERE ' + sw.join(' AND ') : ''}`, sp);
+        `SELECT id, indicator_id, parent_sub_id, is_active, target_percentage, rollup_mode, value_format FROM kpi_sub_indicators ${sw.length ? 'WHERE ' + sw.join(' AND ') : ''}`, sp);
     const subs = activeSubTree(allSubs);
     if (subs.length === 0) return { subs, entries: [] };
     const subById = new Map(subs.map(su => [Number(su.id), su]));
 
     // กิจกรรมที่เปิดใช้งานของข้อย่อยที่เปิดใช้งาน (ทุกระดับ)
-    const [acts] = await conn.query('SELECT id, sub_indicator_id, value_type FROM kpi_sub_activities WHERE is_active = 1 AND sub_indicator_id IN (?)', [[...subById.keys()]]);
+    const [acts] = await conn.query('SELECT id, sub_indicator_id, value_type, value_format FROM kpi_sub_activities WHERE is_active = 1 AND sub_indicator_id IN (?)', [[...subById.keys()]]);
     const actById = new Map(acts.map(a => [Number(a.id), a]));
 
     // โครงต้นไม้ต่อตัวชี้วัดหลัก (kpiRollup.rollupTree) — key: s<id> / a<id>
     const nodesByInd = new Map();
     const nodeList = (indId) => { if (!nodesByInd.has(indId)) nodesByInd.set(indId, []); return nodesByInd.get(indId); };
-    for (const su of subs) nodeList(su.indicator_id).push({ key: 's' + su.id, parentKey: su.parent_sub_id != null ? 's' + su.parent_sub_id : null, kind: 'sub', auto: su.rollup_mode === 'auto' });
-    for (const a of acts) nodeList(subById.get(Number(a.sub_indicator_id)).indicator_id).push({ key: 'a' + a.id, parentKey: 's' + a.sub_indicator_id, kind: 'activity', valueType: a.value_type });
+    for (const su of subs) nodeList(su.indicator_id).push({ key: 's' + su.id, parentKey: su.parent_sub_id != null ? 's' + su.parent_sub_id : null, kind: 'sub', auto: su.rollup_mode === 'auto', passValues: vfm.passValuesOf(su.value_format) });
+    for (const a of acts) nodeList(subById.get(Number(a.sub_indicator_id)).indicator_id).push({ key: 'a' + a.id, parentKey: 's' + a.sub_indicator_id, kind: 'activity', valueType: a.value_type, passValues: vfm.passValuesOf(a.value_format) });
 
     // ค่าดิบรายเดือน แยกตาม ตัวชี้วัด × หน่วยบริการ × ปีงบ
     const groups = new Map();
@@ -184,8 +185,8 @@ async function loadSubAggregates(conn, { indicatorId, yearBh, hospcode } = {}) {
         subsByInd.get(su.indicator_id).push(su);
     }
     // โหมดของตัวชี้วัดหลัก — 'manual' = กรอกผลงานหลักเอง (ผู้เรียกต้องไม่นำค่าจากข้อย่อยไปทับ)
-    const [inds] = await conn.query('SELECT id, sub_rollup_mode FROM kpi_indicators WHERE id IN (?)', [[...subsByInd.keys()]]);
-    const modeById = new Map(inds.map(i => [i.id, i.sub_rollup_mode || 'auto']));
+    const [inds] = await conn.query('SELECT id, sub_rollup_mode, result_choice FROM kpi_indicators WHERE id IN (?)', [[...subsByInd.keys()]]);
+    const modeById = new Map(inds.map(i => [i.id, Number(i.result_choice) === 1 ? 'manual' : (i.sub_rollup_mode || 'auto')]));   // ผลงานหลักแบบตัวเลือก = กรอกเองเสมอ (17 ธ.ค. 2569)
     const groups = new Map();
     for (const e of entries) {
         const key = `${e.indicator_id}|${e.hospcode}|${e.year_bh}`;

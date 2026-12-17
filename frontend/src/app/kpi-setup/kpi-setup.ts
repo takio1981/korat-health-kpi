@@ -9,6 +9,7 @@ import Swal from 'sweetalert2';
 import { FormulaBadgeComponent } from '../shared/formula-badge';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
 import { normalizeQuarterMode, isQuarterEntryMonth, quarterValues } from '../shared/kpi-formula';
+import { parseValueFormat, fieldOptions } from '../shared/kpi-value-format';
 
 const SETUP_MONTHS = ['oct', 'nov', 'dece', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep'];
 const QUARTER_END: Record<string, number> = { dece: 1, mar: 2, jun: 3, sep: 4 };
@@ -144,9 +145,13 @@ export class KpiSetupComponent implements OnInit {
       filtered = filtered.filter(item => String(item.dept_id) === this.selectedDept);
     }
     this.kpiTemplate = filtered.map((item: any) => {
-      const row: any = { ...item, year_bh: this.selectedYear, target_value: item.target_percentage != null ? item.target_percentage : 0, total_actual: 0 };
+      // รูปแบบการกรอก (17 ธ.ค. 2569): เป้าหมาย/ผลงานแบบตัวเลือก — ตัวเลือกแคชไว้ที่แถว, เป้าหมายตัวเลือกที่ไม่ได้ตั้งค่าตั้งต้น = ว่าง (ไม่ใช่ 0)
+      const vf = parseValueFormat(item.value_format);
+      const tOpts = fieldOptions(vf, 'target');
+      const row: any = { ...item, year_bh: this.selectedYear, target_value: item.target_percentage != null ? item.target_percentage : (tOpts ? '' : 0), total_actual: 0,
+        _targetOpts: tOpts, _resultChoice: !!vf?.result };
       // ตัวชี้วัดบันทึกรายไตรมาส: เดือนกลางไตรมาสว่าง (ไม่ใช่ 0) — กรอกได้เฉพาะ ธ.ค./มี.ค./มิ.ย./ก.ย. (backend ล้างซ้ำ)
-      for (const m of SETUP_MONTHS) row[m] = this.isQuarterOff(item, m) ? '' : 0;
+      for (const m of SETUP_MONTHS) row[m] = this.isQuarterOff(row, m) || row._resultChoice ? '' : 0;
       return row;
     });
     this.cdr.detectChanges();
@@ -154,8 +159,11 @@ export class KpiSetupComponent implements OnInit {
 
   // ===== วัดผลรายไตรมาส (quarter_mode — 11 พ.ย. 2569) — กติกาเดียวกับหน้าบันทึกผลงาน =====
   isQuarterOff(item: any, m: string): boolean {
+    if (item?._resultChoice) return false;   // ผลงานแบบตัวเลือก: ช่องเดือนปิดทั้งหมด (ดู isChoiceResult)
     return normalizeQuarterMode(item?.quarter_mode) === 'quarter' && SETUP_MONTHS.includes(m) && !isQuarterEntryMonth('quarter', m);
   }
+  /** ผลงานแบบตัวเลือก (17 ธ.ค. 2569) — หน้านี้ตั้งเฉพาะเป้าหมาย ผลงานรายเดือนกรอกที่หน้าบันทึกผลงาน (ระบบบันทึกเป็นค่าว่าง) */
+  isChoiceResult(item: any): boolean { return !!item?._resultChoice; }
   quarterBadgeText(item: any): string {
     const m = normalizeQuarterMode(item?.quarter_mode);
     return !m ? '' : m === 'quarter' ? 'รายไตรมาส' : 'ไตรมาส (บันทึกรายเดือน)';
@@ -221,7 +229,7 @@ export class KpiSetupComponent implements OnInit {
   }
 
   onValueChange(item: any, month: string) {
-    if (this.isQuarterOff(item, month)) { item[month] = ''; return; }
+    if (this.isQuarterOff(item, month) || this.isChoiceResult(item)) { item[month] = ''; return; }
     if (item[month] < 0) item[month] = 0;
     const months = ['oct', 'nov', 'dece', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep'];
     let sum = 0;

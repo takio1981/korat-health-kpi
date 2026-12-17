@@ -456,6 +456,107 @@
         "x",
         "y"
       ]
+    },
+    {
+      "name": "ข้อย่อย/กิจกรรมแบบตัวเลือก: ผ่าน = 100, ไม่ผ่าน = 0 (รูปแบบการกรอก 17 ธ.ค. 2569)",
+      "nodes": [
+        {
+          "key": "s1",
+          "parentKey": null,
+          "kind": "sub",
+          "auto": true,
+          "valueType": null
+        },
+        {
+          "key": "a1",
+          "parentKey": "s1",
+          "kind": "activity",
+          "auto": false,
+          "valueType": "number",
+          "passValues": [
+            "มี"
+          ]
+        },
+        {
+          "key": "a2",
+          "parentKey": "s1",
+          "kind": "activity",
+          "auto": false,
+          "valueType": "number"
+        },
+        {
+          "key": "s2",
+          "parentKey": null,
+          "kind": "sub",
+          "auto": false,
+          "valueType": null,
+          "passValues": [
+            "ผ่าน",
+            "ดี"
+          ]
+        }
+      ],
+      "values": {
+        "a1": {
+          "m10": "มี",
+          "m11": "ไม่มี"
+        },
+        "a2": {
+          "m10": "50"
+        },
+        "s2": {
+          "m10": "ดี",
+          "m11": "ไม่ผ่าน",
+          "m12": " "
+        }
+      },
+      "expected": {
+        "s1": {
+          "m10": 75,
+          "m11": 25,
+          "m12": null,
+          "m01": null,
+          "m02": null,
+          "m03": null,
+          "m04": null,
+          "m05": null,
+          "m06": null,
+          "m07": null,
+          "m08": null,
+          "m09": null
+        },
+        "a1": {
+          "m10": 100,
+          "m11": 0,
+          "m12": null,
+          "m01": null,
+          "m02": null,
+          "m03": null,
+          "m04": null,
+          "m05": null,
+          "m06": null,
+          "m07": null,
+          "m08": null,
+          "m09": null
+        },
+        "s2": {
+          "m10": 100,
+          "m11": 0,
+          "m12": null,
+          "m01": null,
+          "m02": null,
+          "m03": null,
+          "m04": null,
+          "m05": null,
+          "m06": null,
+          "m07": null,
+          "m08": null,
+          "m09": null
+        }
+      },
+      "rolled": [
+        "s1"
+      ]
     }
   ]
 }

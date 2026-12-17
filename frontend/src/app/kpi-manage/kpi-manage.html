@@ -1656,7 +1656,16 @@
           </div>
           <div>
             <label class="text-xs font-bold text-gray-600">ค่าเป้าหมาย (%)</label>
-            <input type="text" [(ngModel)]="subCurrent.target_percentage" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            <input *ngIf="!subVfTargetOpts" type="text" [(ngModel)]="subCurrent.target_percentage" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+            <select *ngIf="subVfTargetOpts" id="sub-target-select" [(ngModel)]="subCurrent.target_percentage" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+              <option [ngValue]="''">-- ไม่ระบุ --</option>
+              <option *ngFor="let o of subVfTargetOpts" [ngValue]="o">{{ o }}</option>
+            </select>
+          </div>
+          <!-- รูปแบบการกรอกของข้อย่อย (17 ธ.ค. 2569) -->
+          <div class="sm:col-span-2">
+            <app-value-format-editor id="sub-value-format" [value]="subVfInitial" [fields]="['target', 'result']"
+              (formatChange)="onSubValueFormat($event)" (errorChange)="subVfError = $event"></app-value-format-editor>
           </div>
           <div>
             <label class="text-xs font-bold text-gray-600">น้ำหนัก</label>
@@ -1792,7 +1801,16 @@
           </div>
           <div>
             <label class="text-xs font-bold text-gray-600">ค่าเป้าหมาย</label>
-            <input type="text" [(ngModel)]="actCurrent.target_percentage" [disabled]="actCurrent.value_type === 'check'" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 outline-none disabled:bg-gray-100">
+            <input *ngIf="!actVfTargetOpts || actCurrent.value_type === 'check'" type="text" [(ngModel)]="actCurrent.target_percentage" [disabled]="actCurrent.value_type === 'check'" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 outline-none disabled:bg-gray-100">
+            <select *ngIf="actVfTargetOpts && actCurrent.value_type !== 'check'" id="act-target-select" [(ngModel)]="actCurrent.target_percentage" class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 outline-none bg-white">
+              <option [ngValue]="''">-- ไม่ระบุ --</option>
+              <option *ngFor="let o of actVfTargetOpts" [ngValue]="o">{{ o }}</option>
+            </select>
+          </div>
+          <!-- รูปแบบการกรอกของกิจกรรมแบบตัวเลข (17 ธ.ค. 2569) -->
+          <div *ngIf="actCurrent.value_type !== 'check'" class="sm:col-span-2">
+            <app-value-format-editor id="act-value-format" [value]="actVfInitial" [fields]="['target', 'result']"
+              (formatChange)="onActValueFormat($event)" (errorChange)="actVfError = $event"></app-value-format-editor>
           </div>
           <div>
             <label class="text-xs font-bold text-gray-600">ลำดับ</label>
@@ -2058,14 +2076,21 @@
             </select>
           </div>
         </div>
+        <!-- รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569) -->
+        <app-value-format-editor id="indicator-value-format" [value]="vfInitial" (formatChange)="onValueFormatChange($event)" (errorChange)="vfError = $event"></app-value-format-editor>
         <!-- เป้าหมาย (ค่าเริ่มต้น) — กล่องแยกจาก "เกณฑ์" ด้านล่างโดยเจตนา คนละความหมาย คนละคอลัมน์ -->
         <div class="border border-emerald-200 rounded-xl p-3 bg-emerald-50/40">
           <label class="block text-xs font-bold text-gray-700 mb-2">
             <i class="fas fa-flag-checkered text-emerald-600 mr-1"></i>เป้าหมาย (ค่าเริ่มต้น)
           </label>
-          <input id="indicator-target" type="text" [(ngModel)]="currentItem.target_percentage"
+          <input *ngIf="!vfOpts.target" id="indicator-target" type="text" [(ngModel)]="currentItem.target_percentage"
                  class="w-full px-3 py-1.5 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white"
                  placeholder="เช่น 80">
+          <select *ngIf="vfOpts.target" id="indicator-target" [(ngModel)]="currentItem.target_percentage"
+                  class="w-full px-3 py-1.5 border rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
+            <option [ngValue]="''">-- ไม่ระบุ --</option>
+            <option *ngFor="let o of vfOpts.target" [ngValue]="o">{{ o }}</option>
+          </select>
           <!-- หน่วยนับผลงาน (13 พ.ย. 2569 — ไม่บังคับ) -->
           <div id="indicator-unit" class="mt-2">
             <label class="block text-xs font-bold text-gray-600 mb-1"><i class="fas fa-ruler text-stone-500 mr-1"></i>หน่วยนับผลงาน <span class="font-normal text-gray-400">(ไม่บังคับ)</span></label>
@@ -2137,7 +2162,11 @@
           <div class="grid grid-cols-3 gap-3">
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">เกณฑ์ (%)</label>
-              <input id="indicator-criterion" type="text" [(ngModel)]="currentItem.criterion" class="w-full px-3 py-1.5 border rounded-lg outline-none focus:ring-2 focus:ring-green-500 text-sm bg-white">
+              <input *ngIf="!vfOpts.criterion" id="indicator-criterion" type="text" [(ngModel)]="currentItem.criterion" class="w-full px-3 py-1.5 border rounded-lg outline-none focus:ring-2 focus:ring-green-500 text-sm bg-white">
+              <select *ngIf="vfOpts.criterion" id="indicator-criterion" [(ngModel)]="currentItem.criterion" class="w-full px-3 py-1.5 border rounded-lg outline-none focus:ring-2 focus:ring-green-500 text-sm bg-white">
+                <option [ngValue]="''">-- ไม่ระบุ --</option>
+                <option *ngFor="let o of vfOpts.criterion" [ngValue]="o">{{ o }}</option>
+              </select>
             </div>
             <div>
               <label class="block text-xs font-bold text-gray-600 mb-1">เงื่อนไข</label>

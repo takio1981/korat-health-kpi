@@ -14,6 +14,8 @@ export class CriteriaTextPipe implements PipeTransform {
     if (!item) return '';
     const pct = item.criterion ?? item.ind_criterion;
     if (pct == null || pct === '') return '';
+    // เกณฑ์แบบตัวเลือก/ข้อความ (รูปแบบการกรอก 17 ธ.ค. 2569 เช่น "มี", "ผ่าน") = แสดงข้อความตรง ไม่มีสัญลักษณ์/%
+    if (!/^-?\d/.test(String(pct).trim())) return String(pct).trim();
     const condition = item.target_condition ?? item.ind_target_condition;
     const sym = (CONDITION_SYMBOL as any)[String(condition || '').trim().toUpperCase()] || ''; // ≥ > ≤ < = (shared/kpi-target.ts)
     return `${sym ? sym + ' ' : ''}${pct}%`;

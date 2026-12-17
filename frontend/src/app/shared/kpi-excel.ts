@@ -179,20 +179,22 @@ export function approvedThroughText(item: any): string | null {
 
 export interface CellChange { item: any; field: string; oldVal: string; newVal: string }
 // rowLocked = นับเหมือนแถวล็อค (เช่น หน่วยบริการอื่น) | cellLocked = ช่องที่ปิดการกรอก (เช่น เดือนกลางไตรมาสของตัวชี้วัดที่บันทึกรายไตรมาส) นับเป็น "ไม่มีสิทธิ์"
-export interface EditPerms { canEditActual: boolean; canEditTarget: boolean; rowLocked?: (item: any) => boolean; cellLocked?: (item: any, field: string) => boolean }
+// valueInvalid = ค่าที่ไม่อยู่ในตัวเลือกของช่อง (รูปแบบการกรอก 17 ธ.ค. 2569) นับเป็น "ค่าไม่อยู่ในตัวเลือก"
+export interface EditPerms { canEditActual: boolean; canEditTarget: boolean; rowLocked?: (item: any) => boolean; cellLocked?: (item: any, field: string) => boolean; valueInvalid?: (item: any, field: string, value: string) => boolean }
 export interface ChangePlan {
   changes: CellChange[];
   same: number;            // ค่าเท่าเดิม
   locked: number;          // แถวล็อค
   noPerm: number;          // ไม่มีสิทธิ์แก้ไขช่องนั้น
   tooLong: number;         // ยาวเกิน 100 ตัวอักษร
+  invalid?: number;        // ไม่อยู่ในตัวเลือกของช่อง (รูปแบบการกรอก)
   unmatchedRows: number[]; // (นำเข้า) เลขแถวในไฟล์ที่ไม่พบในตารางที่แสดงอยู่
   duplicateRows: number[]; // (นำเข้า) แถวซ้ำในไฟล์ — ใช้แถวแรก
   overflow: number;        // (วาง) ช่องที่เกินขอบตาราง
 }
 
 function emptyPlan(): ChangePlan {
-  return { changes: [], same: 0, locked: 0, noPerm: 0, tooLong: 0, unmatchedRows: [], duplicateRows: [], overflow: 0 };
+  return { changes: [], same: 0, locked: 0, noPerm: 0, tooLong: 0, invalid: 0, unmatchedRows: [], duplicateRows: [], overflow: 0 };
 }
 
 function sameValue(a: string, b: string): boolean {
@@ -217,6 +219,7 @@ function considerCell(plan: ChangePlan, item: any, field: string, raw: any, perm
   const allowed = field === 'target_value' || field.startsWith('cv_') || field.startsWith('t_') ? perms.canEditTarget : perms.canEditActual;  // ค่าฐาน/ค่าเพิ่มเติม/เป้าหมายรายเดือน = สิทธิ์เดียวกับเป้าหมาย
   if (!allowed || perms.cellLocked?.(item, field)) { plan.noPerm++; return; }
   if (newVal.length > MAX_VALUE_LENGTH) { plan.tooLong++; return; }
+  if (perms.valueInvalid?.(item, field, newVal)) { plan.invalid = (plan.invalid || 0) + 1; return; }
   plan.changes.push({ item, field, oldVal, newVal });
 }
 

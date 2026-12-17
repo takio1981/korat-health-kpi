@@ -6,6 +6,7 @@
 //        จับคู่แถวด้วย sub_indicator_id | แถวของหน่วยบริการ/ปีงบประมาณอื่น (ถ้าไฟล์มีคอลัมน์นั้น) = ไม่ตรง ไม่นำเข้า
 import { normalizeCell, MAX_VALUE_LENGTH } from './kpi-excel';
 import { isQuarterEntryMonth } from './kpi-formula';
+import { isValidFieldValue } from './kpi-value-format';
 
 export const SUB_EXCEL_MONTHS: { month: number; label: string }[] = [
   { month: 10, label: 'ต.ค.' }, { month: 11, label: 'พ.ย.' }, { month: 12, label: 'ธ.ค.' },
@@ -105,6 +106,7 @@ export interface SubChangePlan {
   unmatchedRows: number[];  // เลขแถวในไฟล์ที่ไม่ใช่ข้อย่อยของตัวชี้วัดนี้ / คนละหน่วยบริการ / คนละปีงบประมาณ
   duplicateRows: number[];  // แถวซ้ำในไฟล์ — ใช้แถวแรก
   offQuarter?: number;      // ข้าม — เดือนกลางไตรมาสของตัวชี้วัดที่บันทึกรายไตรมาส (11 พ.ย. 2569)
+  invalid?: number;         // ข้าม — ค่าไม่อยู่ในตัวเลือกของข้อย่อย (รูปแบบการกรอก 17 ธ.ค. 2569)
 }
 
 const currentValue = (sub: any, field: string) =>
@@ -112,7 +114,7 @@ const currentValue = (sub: any, field: string) =>
 
 /** จับคู่แถวในไฟล์กับข้อย่อยในหน้าต่าง แล้วสรุปช่องที่จะเปลี่ยน */
 export function planSubImport(rows: SubImportRow[], subs: any[], ctx: SubExcelContext): SubChangePlan {
-  const plan: SubChangePlan = { changes: [], same: 0, tooLong: 0, unmatchedRows: [], duplicateRows: [], offQuarter: 0 };
+  const plan: SubChangePlan = { changes: [], same: 0, tooLong: 0, unmatchedRows: [], duplicateRows: [], offQuarter: 0, invalid: 0 };
   const map = new Map<number, any>();
   for (const s of subs || []) map.set(Number(s.id), s);
   const hos = String(ctx.hospcode ?? '').trim(), year = String(ctx.year_bh ?? '').trim();
@@ -130,6 +132,7 @@ export function planSubImport(rows: SubImportRow[], subs: any[], ctx: SubExcelCo
       if (sameValue(oldVal, newVal)) { plan.same++; continue; }
       if (newVal.length > MAX_VALUE_LENGTH) { plan.tooLong++; continue; }
       if (field !== 'target' && !isQuarterEntryMonth(ctx.quarter_mode, field)) { plan.offQuarter = (plan.offQuarter || 0) + 1; continue; }
+      if (!isValidFieldValue(sub.value_format, field === 'target' ? 'target' : 'result', newVal)) { plan.invalid = (plan.invalid || 0) + 1; continue; }
       plan.changes.push({ sub, field, oldVal, newVal });
     }
   }

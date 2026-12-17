@@ -8,6 +8,7 @@ const { apiRouter } = require('../core/router');
 const { applyFormulaToSummary, mergeSubIntoSummary, withSummaryLock } = require('../services/summary');
 const { applyManualToSummary } = require('../services/manual-result');
 const { applyMonthlyTargetToSummary } = require('../services/monthly-target');
+const { applyChoiceToSummary } = require('../services/value-format');
 const { authenticateToken, isSuperAdmin, requireSuperAdminStrict } = require('../core/auth');
 const { checkKpiChanges, performKpiExport } = require('../services/export');
 const { getRemotePool } = require('../db-remote');
@@ -448,6 +449,7 @@ apiRouter.post('/refresh-summary/finalize', authenticateToken, isSuperAdmin, asy
         await applyFormulaToSummary(db, { yearBh: year || undefined });
         // ผลงานล่าสุด/ร้อยละ ที่กรอกเอง — ทับผลที่คำนวณ (29 ต.ค. 2569)
         await applyManualToSummary(db, { yearBh: year || undefined });
+        await applyChoiceToSummary(db, { yearBh: year || undefined });   // ผลงานแบบตัวเลือก → ผ่าน/ไม่ผ่าน (17 ธ.ค. 2569)
         await applyMonthlyTargetToSummary(db, { yearBh: year || undefined });
 
         const [formSchemas] = await db.query('SELECT indicator_id FROM kpi_form_schemas WHERE is_active = 1');

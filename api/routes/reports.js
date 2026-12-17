@@ -82,7 +82,7 @@ apiRouter.get('/kpi-summary', authenticateToken, async (req, res) => {
 // ตัวชี้วัดแบบร้อยละ (9 ธ.ค. 2569 — ผู้ใช้สั่ง: ชื่อขึ้นต้น "ร้อยละ" / หน่วยนับ % หรือ ร้อยละ) — ใช้ใน GROUP BY s.indicator_id (alias i = kpi_indicators_fy)
 // เป้าหมายของแต่ละแห่งเป็นร้อยละ รวมกันไม่มีความหมาย (34 แห่ง × 100 = 3400) → เป้าหมายรวม = จำนวนหน่วยบริการที่มีเป้าหมาย,
 // ผลงานรวม = จำนวนหน่วยบริการที่ผ่านเกณฑ์, ร้อยละ = ผ่าน ÷ มีเป้าหมาย (target_mode = 'units') | ตัวชี้วัดอื่น = ผลรวมเหมือนเดิม ('sum')
-const PCT_IND = `(TRIM(MAX(i.kpi_indicators_name)) LIKE 'ร้อยละ%' OR TRIM(MAX(i.unit)) IN ('%', 'ร้อยละ'))`;
+const PCT_IND = `(TRIM(MAX(i.kpi_indicators_name)) LIKE 'ร้อยละ%' OR TRIM(MAX(i.unit)) IN ('%', 'ร้อยละ') OR MAX(i.result_choice) = 1)`;   // + ผลงานแบบตัวเลือก (17 ธ.ค. 2569)
 const HOS_WITH_TARGET = `SUM(CASE WHEN ${targetHasSql('s.target_value', targetCondOf('s'), 's.manual_pct')} THEN 1 ELSE 0 END)`;
 const HOS_PASSED = `SUM(CASE WHEN ${targetPassSql('s.last_actual', 's.target_value', targetCondOf('s'), 's.manual_pct')} THEN 1 ELSE 0 END)`;
 

@@ -63,8 +63,17 @@ export function itemNumber(explicit: unknown, parentNo: unknown, index: number):
   return parent ? `${parent}.${index + 1}` : String(index + 1);
 }
 
-export interface RollupNode { key: string | number; parentKey?: string | number | null; kind: 'sub' | 'activity'; auto?: boolean; valueType?: string }
+export interface RollupNode { key: string | number; parentKey?: string | number | null; kind: 'sub' | 'activity'; auto?: boolean; valueType?: string; passValues?: string[] | null }
 export type RollupTreeResult = { [key: string]: { rolled: boolean; months: RollupResult } };
+
+// ค่าของรายการที่กรอกเอง 1 เดือน — ผลงานแบบตัวเลือก (passValues — รูปแบบการกรอก 17 ธ.ค. 2569) = ผ่าน 100 / ไม่ผ่าน 0 / ว่าง null
+function leafValue(n: RollupNode, raw: unknown): number | null {
+  if (Array.isArray(n.passValues)) {
+    const s = raw === null || raw === undefined ? '' : String(raw).trim();
+    return s ? (n.passValues.includes(s) ? 100 : 0) : null;
+  }
+  return n.kind === 'activity' ? activityValue(n.valueType || 'number', raw) : rollupNum(raw);
+}
 
 // ข้อย่อยที่ "คำนวณจากระดับล่าง" = ตั้งเป็น auto และมีรายการลูกที่เปิดใช้งาน (ข้อย่อยลูก + กิจกรรม) อย่างน้อย 1 — auto ที่ไม่มีลูก = ใช้ค่าที่กรอกเอง
 export function isRolledNode(node: RollupNode | null | undefined, childCount: number): boolean {
@@ -110,7 +119,7 @@ export function rollupTree(nodes: RollupNode[], values: { [key: string]: { [mk: 
       res = { rolled: true, months: rollupMonthly(kids.length, mv) };
     } else {
       const months: RollupResult = {};
-      for (const mk of ROLLUP_MONTH_KEYS) months[mk] = n.kind === 'activity' ? activityValue(n.valueType || 'number', raw[mk]) : rollupNum(raw[mk]);
+      for (const mk of ROLLUP_MONTH_KEYS) months[mk] = leafValue(n, raw[mk]);
       res = { rolled: false, months };
     }
     visiting.delete(k);

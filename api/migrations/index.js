@@ -613,6 +613,12 @@ const migrationsReady = (async () => {
         try { await db.query('ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS quarter_mode VARCHAR(20) NULL'); } catch (e) {}
         // หน่วยนับผลงาน (13 พ.ย. 2569 — ไม่บังคับ): ข้อความอิสระ เช่น ร้อยละ, ราย, แห่ง, คน, ครั้ง — แสดงประกอบเท่านั้น ไม่ใช้คำนวณ
         try { await db.query('ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS unit VARCHAR(50) NULL'); } catch (e) {}
+        // รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569 — kpi-value-format.js): JSON | NULL = ตัวเลข (เดิม)
+        // result_choice = ผลงานเป็นตัวเลือก (คำนวณจาก value_format ตอนบันทึก — ใช้ใน SQL รายงานแบบนับหน่วยบริการ)
+        try { await db.query('ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS value_format TEXT NULL'); } catch (e) {}
+        try { await db.query('ALTER TABLE kpi_indicators ADD COLUMN IF NOT EXISTS result_choice TINYINT(1) NOT NULL DEFAULT 0'); } catch (e) {}
+        try { await db.query('ALTER TABLE kpi_sub_indicators ADD COLUMN IF NOT EXISTS value_format TEXT NULL'); } catch (e) {}
+        try { await db.query('ALTER TABLE kpi_sub_activities ADD COLUMN IF NOT EXISTS value_format TEXT NULL'); } catch (e) {}
         // อนุมัติผู้สมัครใหม่อัตโนมัติ + ส่งผู้ใช้ใหม่ขึ้น KHD (13 พ.ย. 2569) — ตารางแยก ไม่เพิ่มคอลัมน์ใน users (Users Data Sync จะ ALTER ตาราง users ของ KHD ตาม)
         try { await db.query(`CREATE TABLE IF NOT EXISTS user_registrations (
             user_id INT NOT NULL PRIMARY KEY, registered_at DATETIME NOT NULL, source VARCHAR(20) NULL, auto_approved_at DATETIME NULL,

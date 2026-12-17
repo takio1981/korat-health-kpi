@@ -23,6 +23,8 @@ import { AiFormulaHelperComponent } from '../shared/ai-formula-helper';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
 import { TARGET_CONDITIONS, CONDITION_SYMBOL, CONDITION_LABEL, normalizeCondition, evaluateTarget, normalizeTargetMonthly } from '../shared/kpi-target';
 import { aiFeatureOn, aiErrorText } from '../shared/ai-feature';
+import { ValueFormatEditorComponent } from '../shared/value-format-editor';
+import { parseValueFormat, fieldOptions, ValueFormat } from '../shared/kpi-value-format';
 
 // วิธีคิด "ผลงาน" แบบสำเร็จรูป ↔ is_cumulative + result_formula (ฟังก์ชันล้วน — ทดสอบใน kpi-manage.spec.ts)
 // 'manual' = ผู้บันทึกกรอกผลงานล่าสุดเอง (kpi_indicators.result_manual — 29 ต.ค. 2569)
@@ -82,7 +84,7 @@ const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 
 @Component({
   selector: 'app-kpi-manage',
   standalone: true,
-  imports: [CommonModule, FormsModule, FormBuilderComponent, ApiSourceEditorComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent],
+  imports: [CommonModule, FormsModule, FormBuilderComponent, ApiSourceEditorComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent, ValueFormatEditorComponent],
   templateUrl: './kpi-manage.html'
 })
 export class KpiManageComponent implements OnInit {
@@ -854,7 +856,17 @@ export class KpiManageComponent implements OnInit {
       : { indicator_id: this.subParentIndicator.id, parent_sub_id: parent ? parent.id : null, weight: 1, rollup_mode: 'manual', item_no: '' };
     const pid = this.subCurrent.parent_sub_id;
     this.subFormParent = pid ? (this.subList.find((x: any) => Number(x.id) === Number(pid)) || parent) : null;
+    this.subVfInitial = parseValueFormat(this.subCurrent.value_format);   // รูปแบบการกรอก (17 ธ.ค. 2569)
+    this.subVfError = null;
+    this.onSubValueFormat(this.subVfInitial);
     this.showSubForm = true;
+  }
+  subVfInitial: ValueFormat | null = null;
+  subVfError: string | null = null;
+  subVfTargetOpts: string[] | null = null;
+  onSubValueFormat(vf: ValueFormat | null) {
+    this.subCurrent.value_format = vf;
+    this.subVfTargetOpts = fieldOptions(vf, 'target');
   }
 
   // ===== ตัวชี้วัดหลายระดับ (19 ต.ค. 2569) — ระดับ: หลัก = 1, ข้อย่อยบนสุด = 2 (_level 0) …, ระดับสุดท้ายสงวนไว้ให้กิจกรรม =====
@@ -870,6 +882,7 @@ export class KpiManageComponent implements OnInit {
       Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกชื่อตัวชี้วัดย่อย', 'warning');
       return;
     }
+    if (this.subVfError) { Swal.fire('รูปแบบการกรอกไม่ถูกต้อง', this.subVfError, 'warning'); return; }
     const obs = this.isSubEdit
       ? this.authService.updateSubIndicator(this.subCurrent.id, this.subCurrent)
       : this.authService.createSubIndicator(this.subCurrent);
@@ -958,7 +971,17 @@ export class KpiManageComponent implements OnInit {
   openActForm(item: any = null) {
     this.isActEdit = !!item;
     this.actCurrent = item ? { ...item } : { sub_indicator_id: this.actParentSub.id, value_type: 'number', sort_order: this.actList.length + 1, is_active: 1 };
+    this.actVfInitial = parseValueFormat(this.actCurrent.value_format);   // รูปแบบการกรอก (17 ธ.ค. 2569)
+    this.actVfError = null;
+    this.onActValueFormat(this.actVfInitial);
     this.showActForm = true;
+  }
+  actVfInitial: ValueFormat | null = null;
+  actVfError: string | null = null;
+  actVfTargetOpts: string[] | null = null;
+  onActValueFormat(vf: ValueFormat | null) {
+    this.actCurrent.value_format = vf;
+    this.actVfTargetOpts = fieldOptions(vf, 'target');
   }
 
   saveAct() {
@@ -966,9 +989,12 @@ export class KpiManageComponent implements OnInit {
       Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกชื่อกิจกรรม', 'warning');
       return;
     }
+    const isCheck = this.actCurrent.value_type === 'check';
+    if (!isCheck && this.actVfError) { Swal.fire('รูปแบบการกรอกไม่ถูกต้อง', this.actVfError, 'warning'); return; }
+    const body = { ...this.actCurrent, value_format: isCheck ? null : (this.actCurrent.value_format || null) };   // ทำแล้ว/ยังไม่ทำ ไม่ใช้รูปแบบการกรอก
     const obs = this.isActEdit
-      ? this.authService.updateSubActivity(this.actCurrent.id, this.actCurrent)
-      : this.authService.createSubActivity(this.actCurrent);
+      ? this.authService.updateSubActivity(this.actCurrent.id, body)
+      : this.authService.createSubActivity(body);
     obs.subscribe({
       next: (res: any) => {
         if (res.success) {
@@ -1544,6 +1570,20 @@ export class KpiManageComponent implements OnInit {
     this.refreshSuggestedCodes();
   }
 
+  // ===== รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569) =====
+  vfInitial: ValueFormat | null = null;      // ค่าที่ส่งให้ตัวตั้งค่าตอนเปิดหน้าต่าง (ไม่เปลี่ยนระหว่างแก้ — กันร่างถูกสร้างใหม่)
+  vfError: string | null = null;
+  vfOpts: { criterion: string[] | null; target: string[] | null } = { criterion: null, target: null };
+  private initValueFormat(raw: any) {
+    this.vfInitial = parseValueFormat(raw);
+    this.vfError = null;
+    this.onValueFormatChange(this.vfInitial);
+  }
+  onValueFormatChange(vf: ValueFormat | null) {
+    if (this.currentItem) this.currentItem.value_format = vf;
+    this.vfOpts = { criterion: fieldOptions(vf, 'criterion'), target: fieldOptions(vf, 'target') };
+  }
+
   openModal(item: any = null) {
     this.codeAuto = !item && this.activeTab === 'indicators';
     this.showCodeFields = false;
@@ -1588,13 +1628,15 @@ export class KpiManageComponent implements OnInit {
         this.selectedYutInModal = src.yut_id ? Number(src.yut_id) : null;
       }
       this.currentItem = src;
+      if (this.activeTab === 'indicators') this.initValueFormat(src.value_format);
     } else {
       const baseDefaults = { is_active: 1, sort_order: 0 };
       if (this.activeTab === 'indicators') {
         this.selectedYutInModal = null;
         this.selectedOffTypes = [];
         this.setModalFiscalYears([String(getCurrentFiscalYear())]);
-        this.currentItem = { ...baseDefaults, r9: false, moph: false, ssj: false, rmw: false, ceo_policy: false, inspection_kpi: false, is_cumulative: false, use_sub_indicator_export: false, result_formula: '', custom_vars: [], pct_formula: '', result_manual: false, pct_manual: false, target_monthly: '', quarter_mode: '', weight: 1, target_condition: 'GTE', evaluation_mode: 'any_one', sub_rollup_mode: 'auto', item_no: '', export_items: false };
+        this.initValueFormat(null);
+        this.currentItem = { ...baseDefaults, value_format: null, r9: false, moph: false, ssj: false, rmw: false, ceo_policy: false, inspection_kpi: false, is_cumulative: false, use_sub_indicator_export: false, result_formula: '', custom_vars: [], pct_formula: '', result_manual: false, pct_manual: false, target_monthly: '', quarter_mode: '', weight: 1, target_condition: 'GTE', evaluation_mode: 'any_one', sub_rollup_mode: 'auto', item_no: '', export_items: false };
       } else {
         this.currentItem = { ...baseDefaults };
       }
@@ -1661,6 +1703,10 @@ export class KpiManageComponent implements OnInit {
         Swal.fire('สูตรร้อยละไม่ถูกต้อง', this.pctFormulaError, 'warning');
         return;
       }
+      if (this.vfError) {
+        Swal.fire('รูปแบบการกรอกไม่ถูกต้อง', this.vfError, 'warning');
+        return;
+      }
       // Serialize evaluation_mode + required_off_types (เฉพาะ any_one)
       const payload = { ...this.currentItem };
       // ยุทธศาสตร์ของตัวชี้วัดโดยตรง — ใช้แสดงเมื่อไม่มีหมวดหมู่หลัก (มีหมวดหมู่ = ยุทธศาสตร์ตามหมวดหมู่)
@@ -1681,6 +1727,7 @@ export class KpiManageComponent implements OnInit {
       payload.khd_fiscal_year = [...this.modalFiscalYears];   // ปีงบประมาณ (ว่าง = ไม่ระบุ)
       payload.target_monthly = normalizeTargetMonthly(payload.target_monthly);   // เป้าหมายรายเดือน — '' = เป้าหมายเดียวทั้งปี
       payload.quarter_mode = normalizeQuarterMode(payload.quarter_mode);   // รอบการวัดผล — '' = รายเดือน
+      payload.value_format = payload.value_format || null;   // รูปแบบการกรอก — null = ตัวเลขทุกช่อง
       payload.required_off_types = payload.evaluation_mode === 'any_one' && this.selectedOffTypes.length > 0
         ? this.selectedOffTypes
         : null;

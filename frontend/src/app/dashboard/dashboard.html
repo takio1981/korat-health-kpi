@@ -724,7 +724,10 @@
                     <span *ngIf="conditionSymbol(item) as sym" class="ml-1 text-amber-700 font-bold" [title]="conditionTitle(item)">{{ sym }}</span>
                     <span *ngIf="!canShowTargetInput(item) || isMonthlyTarget(item)" class="font-bold ml-1">{{ item.target_value || '-' }}</span>
                     <span *ngIf="isMonthlyTarget(item)" class="ml-1 text-[10px] text-amber-700">({{ monthlyTargetLabel(item) }})</span>
-                    <input *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item)" type="text" [(ngModel)]="item.target_value" class="w-full border border-orange-300 rounded px-1 py-1 text-right text-xs focus:outline-none focus:border-orange-500 transition-colors" [ngClass]="(isModified(item, 'target_value') || isEditingTarget(item)) ? 'bg-orange-100 font-bold text-orange-700 ring-2 ring-orange-400' : 'bg-white'">
+                    <input *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item) && !choiceOpts(item, 'target')" type="text" [(ngModel)]="item.target_value" class="w-full border border-orange-300 rounded px-1 py-1 text-right text-xs focus:outline-none focus:border-orange-500 transition-colors" [ngClass]="(isModified(item, 'target_value') || isEditingTarget(item)) ? 'bg-orange-100 font-bold text-orange-700 ring-2 ring-orange-400' : 'bg-white'">
+                    <select *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item) && choiceOpts(item, 'target') as opts" [(ngModel)]="item.target_value" class="choice-select w-full border border-orange-300 rounded px-1 py-1 text-xs bg-white" [ngClass]="isModified(item, 'target_value') ? '!bg-orange-100 font-bold text-orange-700 ring-2 ring-orange-400' : ''">
+                      <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                    </select>
                     <div *ngFor="let v of customVarDefs(item)" class="mt-1 text-[11px] text-sky-700" [title]="v.label + ' (' + v.key + ') — ค่าเพิ่มเติมของหน่วยบริการที่ใช้ในสูตร แก้ได้เช่นเดียวกับเป้าหมาย'">
                     <span class="block truncate">{{ v.key === 'base' ? 'ฐาน' : v.label }}</span>
                     <span *ngIf="!canShowTargetInput(item)" class="block font-bold">{{ item['cv_' + v.key] || '-' }}</span>
@@ -735,7 +738,7 @@
                   </div>
                   <div class="bg-amber-50 p-2 rounded">
                     <span class="text-gray-600">เกณฑ์:</span>
-                    <span class="font-bold ml-1">{{ item.criterion != null && item.criterion !== '' ? item.criterion + '%' : '-' }}</span>
+                    <span class="font-bold ml-1">{{ item.criterion != null && item.criterion !== '' ? item.criterion + (choiceOpts(item, 'criterion') ? '' : '%') : '-' }}</span>
                   </div>
                   <div class="bg-blue-50 p-2 rounded">
                     <span class="text-gray-600">ผลงานล่าสุด:</span>
@@ -770,16 +773,22 @@
                     </div>
                     <!-- เป้าหมายรายเดือน (29 ต.ค. 2569) -->
                     <div *ngIf="isMonthlyTarget(item)" class="mb-1 text-[10px] text-amber-700">
-                      <input *ngIf="canShowMonthTargetInput(item)" type="text" [(ngModel)]="item['t_' + month.key]" (ngModelChange)="onValueChange(item, month.key)" placeholder="เป้า"
+                      <select *ngIf="canShowMonthTargetInput(item) && choiceOpts(item, 'target') as opts" [(ngModel)]="item['t_' + month.key]" (ngModelChange)="onValueChange(item, month.key)" class="choice-select w-full min-w-0 border border-amber-300 rounded px-0.5 py-0.5 text-[10px] bg-amber-50" [ngClass]="isMonthTargetChanged(item, month.key) ? '!bg-orange-100 ring-2 ring-orange-400 font-bold' : ''">
+                        <option value="">เป้า</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                      </select>
+                      <input *ngIf="canShowMonthTargetInput(item) && !choiceOpts(item, 'target')" type="text" [(ngModel)]="item['t_' + month.key]" (ngModelChange)="onValueChange(item, month.key)" placeholder="เป้า"
                              class="w-full min-w-0 border border-amber-300 rounded px-1 py-0.5 text-center text-[10px] bg-amber-50 outline-none"
                              [ngClass]="isMonthTargetChanged(item, month.key) ? '!bg-orange-100 !text-orange-700 ring-2 ring-orange-400 font-bold' : ''">
                       <span *ngIf="!canShowMonthTargetInput(item)">เป้า {{ item['t_' + month.key] || '-' }}</span>
                     </div>
                     <div *ngIf="!isCellLocked(item, month.key) && canEditActual && !isQuarterOffMonth(item, month.key)" class="flex items-center gap-0.5">
-                      <input type="text" [(ngModel)]="item[month.key]" (ngModelChange)="onValueChange(item, month.key)"
+                      <select *ngIf="choiceOpts(item, 'result') as opts" [(ngModel)]="item[month.key]" (ngModelChange)="onValueChange(item, month.key)" class="choice-select w-full min-w-0 border border-gray-300 rounded px-0.5 py-1 text-xs bg-white" [ngClass]="isModified(item, month.key) ? '!bg-orange-200 font-bold text-red-600 ring-2 ring-orange-400' : ''">
+                        <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                      </select>
+                      <input *ngIf="!choiceOpts(item, 'result')" type="text" [(ngModel)]="item[month.key]" (ngModelChange)="onValueChange(item, month.key)"
                              class="w-full min-w-0 border border-gray-300 rounded px-1 py-1 text-center text-xs focus:outline-none focus:border-green-500 hover:border-green-400 transition-colors"
                              [ngClass]="item._anomaly?.[month.key] ? 'bg-red-100 font-bold text-red-700 ring-2 ring-red-500' : (isModified(item, month.key) ? 'bg-orange-200 font-bold text-red-600 ring-2 ring-orange-400' : (isPendingValue(item[month.key]) ? 'bg-amber-100 text-amber-700 text-[9px] font-bold' : 'bg-white'))">
-                      <button type="button" (click)="togglePending(item, month.key)"
+                      <button *ngIf="!choiceOpts(item, 'result')" type="button" (click)="togglePending(item, month.key)"
                               class="shrink-0 w-6 h-6 rounded flex items-center justify-center text-[10px]"
                               [ngClass]="isPendingValue(item[month.key]) ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-400'"
                               [title]="isPendingValue(item[month.key]) ? 'ยกเลิก กำลังดำเนินการ' : 'ตั้งเป็น กำลังดำเนินการ'">
@@ -1243,7 +1252,7 @@
 
                 <!-- Col 4: เกณฑ์ (criterion จาก kpi_indicators) — frozen -->
                 <td *ngIf="colVisible['criteria']" class="px-1 py-2 frozen col-4 bg-white border-r border-gray-100 text-gray-600 text-center text-xs font-bold">
-                  {{ item.criterion != null && item.criterion !== '' ? item.criterion + '%' : '-' }}
+                  {{ item.criterion != null && item.criterion !== '' ? item.criterion + (choiceOpts(item, 'criterion') ? '' : '%') : '-' }}
                 </td>
 
                 <!-- Col 5: หน่วยบริการ (+ ประเภทย่อ + อำเภอบรรทัด 2) — frozen -->
@@ -1265,7 +1274,10 @@
                   <span *ngIf="!canShowTargetInput(item) || isMonthlyTarget(item)">{{ item.target_value || '-' }}</span>
                   <!-- เป้าหมายรายเดือน: เป้าหมายรวมคำนวณจากช่องเป้าหมายในแต่ละเดือน (แก้ที่ช่องเดือน) -->
                   <div *ngIf="isMonthlyTarget(item)" class="text-[9px] font-normal text-amber-700" [title]="'เป้าหมายกรอกรายเดือน — ' + monthlyTargetLabel(item) + ' (ถึงเดือนของผลงานล่าสุด)'">{{ monthlyTargetLabel(item) }}</div>
-                  <input *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item)" type="text" [(ngModel)]="item.target_value" (paste)="onCellPaste($event, item, 'target_value')"
+                  <select *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item) && choiceOpts(item, 'target') as opts" [(ngModel)]="item.target_value" class="choice-select w-20 border border-amber-200 rounded px-0.5 py-1 text-xs bg-orange-50" [ngClass]="isModified(item, 'target_value') ? '!bg-orange-100 !text-orange-700 ring-2 ring-orange-400 font-bold' : ''">
+                    <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                  </select>
+                  <input *ngIf="canShowTargetInput(item) && !isMonthlyTarget(item) && !choiceOpts(item, 'target')" type="text" [(ngModel)]="item.target_value" (paste)="onCellPaste($event, item, 'target_value')"
                          class="w-20 border border-amber-200 rounded px-1 py-1 text-right text-xs focus:ring-1 focus:ring-orange-500 outline-none bg-orange-50 hover:border-orange-400 transition-all"
                          [ngClass]="isModified(item, 'target_value') || isEditingTarget(item) ? '!bg-orange-100 !text-orange-700 ring-2 ring-orange-400 font-bold' : ''">
                   <div *ngFor="let v of customVarDefs(item)" class="mt-1 text-[10px] font-normal text-sky-700 text-left max-w-[86px]" [title]="v.label + ' (' + v.key + ') — ค่าเพิ่มเติมของหน่วยบริการที่ใช้ในสูตร แก้ได้เช่นเดียวกับเป้าหมาย'">
@@ -1307,7 +1319,10 @@
                     [ngClass]="hasFormData(item, m) ? 'bg-purple-50/60 text-gray-900 font-bold' : isPendingValue(item[m]) ? 'bg-amber-50' : (item[m] && item[m] !== '0') ? 'bg-green-100/40 text-gray-900 font-bold' : 'text-gray-300'">
                   <!-- เป้าหมายรายเดือน (29 ต.ค. 2569): ช่องบน = เป้าหมาย, ช่องล่าง = ผลงาน -->
                   <div *ngIf="isMonthlyTarget(item)" class="mb-0.5 text-[10px] font-normal text-amber-700" title="เป้าหมายเดือนนี้">
-                    <input *ngIf="canShowMonthTargetInput(item)" type="text" [(ngModel)]="item['t_' + m]" (ngModelChange)="onValueChange(item, m)" placeholder="เป้า"
+                    <select *ngIf="canShowMonthTargetInput(item) && choiceOpts(item, 'target') as opts" [(ngModel)]="item['t_' + m]" (ngModelChange)="onValueChange(item, m)" class="choice-select w-full min-w-0 border border-amber-300 rounded px-0.5 py-0.5 text-[10px] bg-amber-50" [ngClass]="isMonthTargetChanged(item, m) ? '!bg-orange-100 ring-2 ring-orange-400 font-bold' : ''">
+                      <option value="">เป้า</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                    </select>
+                    <input *ngIf="canShowMonthTargetInput(item) && !choiceOpts(item, 'target')" type="text" [(ngModel)]="item['t_' + m]" (ngModelChange)="onValueChange(item, m)" placeholder="เป้า"
                            class="w-full min-w-0 border border-amber-300 rounded px-1 py-0.5 text-center text-[10px] bg-amber-50 outline-none focus:ring-1 focus:ring-amber-500"
                            [ngClass]="isMonthTargetChanged(item, m) ? '!bg-orange-100 !text-orange-700 ring-2 ring-orange-400 font-bold' : ''">
                     <span *ngIf="!canShowMonthTargetInput(item)">เป้า {{ item['t_' + m] || '-' }}</span>
@@ -1326,12 +1341,15 @@
                           class="flex-1 min-w-0 px-0.5 py-0.5 rounded border text-[9px] leading-tight font-bold text-center whitespace-normal"
                           [ngClass]="isModified(item, m) ? 'bg-orange-200 text-red-600 border-orange-400 ring-2 ring-orange-400' : 'bg-amber-100 text-amber-700 border-amber-300'"
                           title="กำลังดำเนินการ — กด ⏳ เพื่อล้างค่า">กำลัง<br>ดำเนินการ</span>
-                    <input *ngIf="!isPendingValue(item[m])" type="text" [(ngModel)]="item[m]" (ngModelChange)="onValueChange(item, m)" (paste)="onCellPaste($event, item, m)"
+                    <select *ngIf="choiceOpts(item, 'result') as opts" [(ngModel)]="item[m]" (ngModelChange)="onValueChange(item, m)" class="choice-select w-full min-w-0 border border-green-200 rounded px-0.5 py-1 text-xs bg-white/80" [ngClass]="isModified(item, m) ? '!bg-orange-200 !text-red-600 ring-2 ring-orange-400 font-bold' : ''">
+                      <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                    </select>
+                    <input *ngIf="!isPendingValue(item[m]) && !choiceOpts(item, 'result')" type="text" [(ngModel)]="item[m]" (ngModelChange)="onValueChange(item, m)" (paste)="onCellPaste($event, item, m)"
                            class="w-full min-w-0 border border-green-200 rounded px-1 py-1 text-center text-xs focus:ring-1 focus:ring-green-500 outline-none hover:border-green-400 transition-all bg-white/80 group-hover:bg-white"
                            [ngClass]="item._anomaly?.[m] ? '!bg-red-100 !text-red-700 ring-2 ring-red-500 font-bold' : (isModified(item, m) ? '!bg-orange-200 !text-red-600 ring-2 ring-orange-400 font-bold' : '')"
                            [title]="item._anomaly?.[m] ? 'ค่าอาจผิดปกติ: ' + item._anomaly[m].message : ''">
                     <i *ngIf="item._anomaly?.[m] as an" class="fas fa-exclamation-triangle text-red-500 text-[10px] shrink-0" [title]="'ค่าอาจผิดปกติ: ' + an.message"></i>
-                    <button type="button" (click)="togglePending(item, m)"
+                    <button *ngIf="!choiceOpts(item, 'result')" type="button" (click)="togglePending(item, m)"
                             class="shrink-0 w-5 h-5 rounded flex items-center justify-center text-[9px] transition-colors"
                             [ngClass]="isPendingValue(item[m]) ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-gray-100 text-gray-400 hover:bg-amber-100 hover:text-amber-600'"
                             [title]="isPendingValue(item[m]) ? 'ยกเลิก กำลังดำเนินการ' : 'ตั้งเป็น กำลังดำเนินการ'">
@@ -1391,7 +1409,12 @@
                       <span *ngIf="ch.months[m] !== '1' && ch.months[m] !== '0'">-</span>
                     </button>
                     <ng-container *ngIf="ch.valueType !== 'check'">
-                      <input *ngIf="canEditHierCell(item, ch, m)" type="text" maxlength="100" [(ngModel)]="ch.months[m]" (ngModelChange)="onHierChange(item)"
+                      <select *ngIf="canEditHierCell(item, ch, m) && ch.options" [(ngModel)]="ch.months[m]" (ngModelChange)="onHierChange(item)"
+                              class="choice-select w-full min-w-0 border border-indigo-200 rounded px-0.5 py-0.5 text-xs bg-white"
+                              [ngClass]="isHierModified(ch, m) ? '!bg-orange-200 !text-red-600 ring-2 ring-orange-400 font-bold' : ''">
+                        <option value="">-</option><option *ngFor="let o of ch.options" [value]="o">{{ o }}</option>
+                      </select>
+                      <input *ngIf="canEditHierCell(item, ch, m) && !ch.options" type="text" maxlength="100" [(ngModel)]="ch.months[m]" (ngModelChange)="onHierChange(item)"
                              class="w-full min-w-0 border border-indigo-200 rounded px-1 py-0.5 text-center text-xs focus:ring-1 focus:ring-indigo-500 outline-none bg-white"
                              [ngClass]="isHierModified(ch, m) ? '!bg-orange-200 !text-red-600 ring-2 ring-orange-400 font-bold' : ''">
                       <span *ngIf="!canEditHierCell(item, ch, m)" [ngClass]="ch.months[m] ? 'text-gray-800' : 'text-gray-300'">{{ ch.months[m] || '-' }}</span>
@@ -1906,7 +1929,10 @@
             </td>
             <td class="px-2 py-2 text-center text-gray-500 font-medium">{{ item.year_bh }}</td>
             <td class="px-2 py-2">
-              <input type="text" [(ngModel)]="item.target_value"
+              <select *ngIf="choiceOpts(item, 'target') as opts" [(ngModel)]="item.target_value" class="choice-select w-full border border-gray-300 rounded px-0.5 py-1 text-xs bg-white">
+                <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+              </select>
+              <input *ngIf="!choiceOpts(item, 'target')" type="text" [(ngModel)]="item.target_value"
                      class="w-full border rounded px-1 py-1 text-right text-xs focus:outline-none focus:border-green-500 transition-colors"
                      [ngClass]="isAddKpiModified(item, 'target_value') ? 'bg-yellow-200 !text-red-600 font-bold border-orange-400' : 'border-gray-300'">
             </td>
@@ -2376,7 +2402,10 @@
                 <p *ngIf="s._auto" class="text-[10px] text-violet-600 font-bold" title="บันทึกที่ระดับล่าง: กด ▶ ที่แถวตัวชี้วัดในตารางหลัก"><i class="fas fa-calculator mr-0.5"></i>คำนวณจากระดับล่าง</p>
               </td>
               <td class="px-0.5 py-1">
-                <input type="text" [(ngModel)]="s._target"
+                <select *ngIf="subEditMode && subChoice(s).topts as opts" [(ngModel)]="s._target" class="choice-select w-full px-0.5 py-0.5 border border-amber-200 rounded text-xs bg-amber-50">
+                  <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                </select>
+                <input *ngIf="!(subEditMode && subChoice(s).topts)" type="text" [(ngModel)]="s._target"
                        [readonly]="!subEditMode"
                        class="w-full px-1 py-0.5 border rounded text-center text-xs"
                        [ngClass]="subEditMode ? 'border-amber-200 bg-amber-50 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-400' : 'border-gray-100 bg-gray-50 text-gray-600 cursor-not-allowed'">
@@ -2392,7 +2421,11 @@
                 {{ getSubPct(s) ? getSubPct(s) + '%' : '-' }}
               </td>
               <td *ngFor="let m of subMonthColumns" class="px-0.5 py-1">
-                <input type="text" [(ngModel)]="s._actuals[m]"
+                <select *ngIf="subEditMode && !s._auto && !isSubQuarterOff(m) && subChoice(s).opts as opts" [(ngModel)]="s._actuals[m]"
+                        class="choice-select w-full px-0.5 py-0.5 border border-gray-200 rounded text-xs" [ngClass]="s._actuals[m] ? 'bg-indigo-50' : 'bg-white'">
+                  <option value="">-</option><option *ngFor="let o of opts" [value]="o">{{ o }}</option>
+                </select>
+                <input *ngIf="!(subEditMode && !s._auto && !isSubQuarterOff(m) && subChoice(s).opts)" type="text" [(ngModel)]="s._actuals[m]"
                        [readonly]="!subEditMode || s._auto || isSubQuarterOff(m)"
                        [title]="isSubQuarterOff(m) ? 'ตัวชี้วัดนี้บันทึกรายไตรมาส — กรอกได้เฉพาะ ธ.ค. / มี.ค. / มิ.ย. / ก.ย.' : ''"
                        class="w-full px-1 py-0.5 border rounded text-center text-xs"

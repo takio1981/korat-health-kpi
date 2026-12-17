@@ -26,7 +26,8 @@ function reportPairsSql(year) {
         UNION ALL
         SELECT u.indicator_id, u.year_bh, u.hospcode, i.kpi_indicators_name, mi.main_indicator_name, i.dept_id, d.dept_name,
                ${U('h.hosname')} AS hosname, ${U('h.distid')} AS distid, ${U('cd.distname')} AS distname, ${U('h.hostype')} AS hostype, ${U('u.target_value')} AS target_value, NULL AS last_actual, ${MONTHS.map(m => 'NULL AS ' + m).join(', ')},
-               0 AS pending_count, u.indicator_status, u.is_locked, NULL AS manual_pct, 0 AS is_recorded
+               0 AS pending_count, u.indicator_status, u.is_locked,
+               CASE WHEN i.result_choice = 1 THEN '0' END AS manual_pct, 0 AS is_recorded
         FROM (
             SELECT r.indicator_id, r.year_bh, r.hospcode,
                    CASE MAX(ri.target_monthly)

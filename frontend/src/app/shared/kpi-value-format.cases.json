@@ -1,0 +1,44 @@
+{
+  "normalize": [
+    { "name": "ว่าง = ตัวเลข (null)", "in": null, "value": null, "error": null },
+    { "name": "ทุกช่องตัวเลข = null", "in": { "criterion": "number", "target": { "type": "number" } }, "value": null, "error": null },
+    { "name": "ผลงาน มี/ไม่มี ค่าผ่านตั้งต้น = มี", "in": { "result": { "type": "yes_no" } },
+      "value": { "result": { "type": "yes_no", "options": ["มี", "ไม่มี"], "pass": ["มี"] }, "decide": "latest" }, "error": null },
+    { "name": "ผ่าน/ไม่ผ่าน + ตัดสินแบบมีเดือนใดผ่าน", "in": { "result": { "type": "pass_fail" }, "decide": "any" },
+      "value": { "result": { "type": "pass_fail", "options": ["ผ่าน", "ไม่ผ่าน"], "pass": ["ผ่าน"] }, "decide": "any" }, "error": null },
+    { "name": "วิธีตัดสินไม่รู้จัก = ล่าสุด", "in": { "result": { "type": "true_false" }, "decide": "xx" },
+      "value": { "result": { "type": "true_false", "options": ["ใช่", "ไม่ใช่"], "pass": ["ใช่"] }, "decide": "latest" }, "error": null },
+    { "name": "ตัวเลือกกำหนดเองจากข้อความหลายบรรทัด ตัดซ้ำ/ช่องว่าง", "in": { "result": { "type": "choice", "options": "ดี\n พอใช้ \n\nดี\nปรับปรุง", "pass": ["ดี", "พอใช้", "ไม่มีในรายการ"] } },
+      "value": { "result": { "type": "choice", "options": ["ดี", "พอใช้", "ปรับปรุง"], "pass": ["ดี", "พอใช้"] }, "decide": "latest" }, "error": null },
+    { "name": "เป้าหมาย/เกณฑ์แบบตัวเลือกไม่มีค่าผ่าน + ไม่มี decide", "in": { "criterion": "yes_no", "target": { "type": "choice", "options": ["A", "B"] } },
+      "value": { "criterion": { "type": "yes_no", "options": ["มี", "ไม่มี"] }, "target": { "type": "choice", "options": ["A", "B"] } }, "error": null },
+    { "name": "JSON string", "in": "{\"result\":{\"type\":\"pass_fail\",\"pass\":[\"ไม่ผ่าน\"]}}",
+      "value": { "result": { "type": "pass_fail", "options": ["ผ่าน", "ไม่ผ่าน"], "pass": ["ไม่ผ่าน"] }, "decide": "latest" }, "error": null },
+    { "name": "ตัวเลือกกำหนดเองน้อยกว่า 2", "in": { "target": { "type": "choice", "options": ["A"] } }, "value": null, "error": "ตัวเลือกที่กำหนดเองต้องมีอย่างน้อย 2 ค่า" },
+    { "name": "ผลงานกำหนดเองไม่เลือกค่าผ่าน", "in": { "result": { "type": "choice", "options": ["A", "B"] } }, "value": null, "error": "ต้องเลือกค่าผลงานที่นับว่า \"ผ่าน\" อย่างน้อย 1 ค่า" },
+    { "name": "ค่าผ่านครบทุกตัวเลือก", "in": { "result": { "type": "yes_no", "pass": ["มี", "ไม่มี"] } }, "value": null, "error": "ค่าที่นับว่าผ่านต้องไม่ใช่ทุกตัวเลือก" },
+    { "name": "JSON เสีย", "in": "{xx", "value": null, "error": "รูปแบบการกรอกไม่ถูกต้อง" },
+    { "name": "array ไม่ใช่รูปแบบ", "in": [1, 2], "value": null, "error": "รูปแบบการกรอกไม่ถูกต้อง" }
+  ],
+  "valid": [
+    { "name": "ช่องตัวเลขรับทุกค่า", "vf": null, "field": "result", "v": "123", "expected": true },
+    { "name": "ค่าในรายการ", "vf": { "result": { "type": "yes_no" } }, "field": "result", "v": " มี ", "expected": true },
+    { "name": "ค่าว่างผ่าน", "vf": { "result": { "type": "yes_no" } }, "field": "result", "v": "", "expected": true },
+    { "name": "ค่านอกรายการ", "vf": { "result": { "type": "yes_no" } }, "field": "result", "v": "1", "expected": false },
+    { "name": "เป้าหมายตัวเลือก ผลงานตัวเลข", "vf": { "target": { "type": "pass_fail" } }, "field": "result", "v": "55", "expected": true }
+  ],
+  "evaluate": [
+    { "name": "ยังไม่กรอก", "vf": { "result": { "type": "yes_no" } }, "months": [null, "", " "], "expected": { "value": null, "pass": null, "pct": null } },
+    { "name": "ล่าสุด = มี ผ่าน", "vf": { "result": { "type": "yes_no" } }, "months": ["ไม่มี", null, "มี", ""], "expected": { "value": "มี", "pass": true, "pct": 100 } },
+    { "name": "ล่าสุด = ไม่มี ไม่ผ่าน", "vf": { "result": { "type": "yes_no" } }, "months": ["มี", "ไม่มี"], "expected": { "value": "ไม่มี", "pass": false, "pct": 0 } },
+    { "name": "มีเดือนใดผ่าน = ผ่าน", "vf": { "result": { "type": "yes_no" }, "decide": "any" }, "months": ["มี", "ไม่มี"], "expected": { "value": "ไม่มี", "pass": true, "pct": 100 } },
+    { "name": "มีเดือนใดผ่าน ไม่มีเลย", "vf": { "result": { "type": "pass_fail" }, "decide": "any" }, "months": ["ไม่ผ่าน", "ไม่ผ่าน"], "expected": { "value": "ไม่ผ่าน", "pass": false, "pct": 0 } },
+    { "name": "ค่านอกรายการ = ไม่ผ่าน", "vf": { "result": { "type": "choice", "options": ["ดี", "ปรับปรุง"], "pass": ["ดี"] } }, "months": ["xx"], "expected": { "value": "xx", "pass": false, "pct": 0 } },
+    { "name": "ผลงานตัวเลข = ไม่ใช่ตัวเลือก", "vf": { "target": { "type": "yes_no" } }, "months": ["1"], "expected": { "value": null, "pass": null, "pct": null } }
+  ],
+  "score": [
+    { "name": "ผ่าน = 100", "pass": ["มี"], "v": "มี", "expected": 100 },
+    { "name": "ไม่ผ่าน = 0", "pass": ["มี"], "v": "ไม่มี", "expected": 0 },
+    { "name": "ว่าง = null", "pass": ["มี"], "v": " ", "expected": null }
+  ]
+}

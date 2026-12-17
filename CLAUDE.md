@@ -365,6 +365,19 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
 - CRUD `/indicators` POST/PUT/`bulk-import` รับทั้ง 2 ฟิลด์อิสระต่อกัน — audit-log diff message แยก "เป้าหมาย"
   กับ "เกณฑ์" คนละบรรทัด
 
+### รูปแบบการกรอก เกณฑ์ / เป้าหมาย / ผลงาน (value_format — 17 ธ.ค. 2569 ผู้ใช้เลือกทีละข้อ)
+- ผู้ใช้เลือก: ตั้งแยกทีละช่อง, ชนิด ตัวเลข (เดิม) / มี-ไม่มี / ผ่าน-ไม่ผ่าน / ใช่-ไม่ใช่ / ตัวเลือกกำหนดเอง, ผู้ดูแลกำหนดค่าที่นับว่าผ่าน (ไม่ขึ้นกับเป้าหมาย), ตัดสินจากเดือนล่าสุดหรือมีเดือนใดผ่าน (ต่อตัวชี้วัด),
+  ร้อยละ 100/0, รายงานนับจำนวนหน่วยบริการ (ยังไม่กรอก = ไม่ผ่าน), เก็บ/ส่งออกเป็นข้อความที่เลือก, ครอบคลุมตัวชี้วัดหลัก + kpi-setup + ข้อย่อย/กิจกรรม (ข้อย่อยตัวเลือกขึ้นระดับบน = ผ่าน 100 / ไม่ผ่าน 0)
+- เก็บ `value_format` TEXT JSON `{criterion?,target?,result?:{type,options,pass},decide}` ใน kpi_indicators / kpi_sub_indicators / kpi_sub_activities (NULL = ตัวเลขทุกช่อง) + `kpi_indicators.result_choice` (สร้างตอนบันทึก — ใช้ใน SQL รายงาน)
+- **กฎกลาง 2 สำเนา:** `api/kpi-value-format.js` = `frontend/src/app/shared/kpi-value-format.ts` + fixture `api/tests/fixtures/value-format-cases.json` = `shared/kpi-value-format.cases.json` (jest บังคับตรงกัน) — normalizeValueFormat/evaluateChoiceResult/choiceScore
+- backend `services/value-format.js`: `checkValueFormatInput()` (POST/PUT indicators, sub-indicators, sub-activities → 400 `INVALID_VALUE_FORMAT`; ไม่ส่ง = คงเดิม) ปฏิเสธผลงานตัวเลือกร่วมกับ result_formula / is_cumulative / result_manual / pct_manual / quarter month_sum|avg, เป้าหมายตัวเลือก + target_monthly cumulative, ค่าเป้าหมาย/เกณฑ์ตั้งต้นนอกตัวเลือก
+  | บันทึกค่า (`/update-kpi` ทุกโหมด, `/hierarchy-results/save`, `/sub-results/upsert`) ค่าที่เปลี่ยนต้องอยู่ในตัวเลือก → 400 `VALUE_NOT_IN_OPTIONS` (ค่าเดิมส่งกลับได้) | setup_* ล้างเดือนของผลงานตัวเลือกเป็นค่าว่าง
+  | `applyChoiceToSummary()` เขียน `kpi_summary.manual_pct` = '100'/'0' หลัง applyManualToSummary (refreshSummaryPairs + finalize) → targetHasSql/targetPassSql นับผ่านเองโดยไม่แก้ SQL | `reportPairsSql` คู่ที่ยังไม่บันทึก = '0' | `PCT_IND` รวม result_choice (units mode)
+  | `kpi-rollup` `leafValue()` (node.passValues) | `loadSubAggregates` ถือว่าหลักที่ผลงานเป็นตัวเลือก = 'manual'
+- frontend: `shared/value-format-editor.ts` (kpi-manage `#indicator-value-format` / `#sub-value-format` / `#act-value-format`), dashboard `vfOf()/choiceOpts()/choiceResultOf()` แคชที่แถว (`_vf/_vfo`, ข้อย่อย `_vfc`) select class `choice-select`,
+  Excel `EditPerms.valueInvalid` (`isChoiceValueInvalid`) + `planSubImport` นับ `invalid`, kpi-setup `_targetOpts` / `isChoiceResult()`, criteria-text pipe เกณฑ์ข้อความไม่มี %
+- Test: `api/tests/kpi-value-format.test.js`, `value-format.test.js`, `kpi-rollup.test.js` (tree), `shared/kpi-value-format.spec.ts`, `shared/value-format-ui.spec.ts`
+
 ### เงื่อนไขเป้าหมาย (target_condition ≥ > ≤ < =) — ร้อยละและผ่านเกณฑ์ (เพิ่ม 22 ต.ค. 2569)
 - `kpi_indicators.target_condition` (GTE/GT/LTE/LT/EQ — ว่าง = GTE) ใช้เทียบ**ผลงานกับเป้าหมายของแต่ละหน่วยบริการ** (และเทียบเกณฑ์กับ KHD เหมือนเดิม)
   — ก่อนหน้านี้ไม่เคยถูกใช้คำนวณเลย (ร้อยละ = ผลงาน ÷ เป้าหมาย, ผ่าน = ผลงาน ≥ เป้าหมาย เสมอ) และ `GET /kpi-results` ไม่ได้ส่งฟิลด์นี้มา

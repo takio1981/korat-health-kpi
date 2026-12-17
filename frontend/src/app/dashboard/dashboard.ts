@@ -22,6 +22,7 @@ import { Anomaly, detectAnomaly } from '../shared/anomaly';
 import { AiAnomalyExplainComponent, AnomalyExplainRow, anomalyPayload } from '../shared/ai-anomaly-explain';
 import { SUB_EXCEL_MONTHS, SubChangePlan, buildSubTemplateAoa, parseSubImportAoa, planSubImport, applySubChanges, subFieldLabel, subTemplateFileName } from '../shared/kpi-sub-excel';
 import { activityValue, rollupMonthly, itemNumber, rollupTree, RollupNode } from '../shared/kpi-rollup';
+import { parseValueFormat, fieldOptions, evaluateChoiceResult, passValuesOf, ValueFormat } from '../shared/kpi-value-format';
 import { orderSubTree } from '../shared/sub-tree';
 import { zoneOptions, zoneLabel, inZone } from '../shared/zone';
 import { evaluateTarget, normalizeCondition, CONDITION_SYMBOL, CONDITION_LABEL, aggregateMonthlyTarget, normalizeTargetMonthly } from '../shared/kpi-target';
@@ -44,7 +45,12 @@ export interface HierRow {
   lockedMonths?: number[];
   months: { [k: string]: string };   // oct … sep
   _orig: { [k: string]: string };
+  /** รูปแบบการกรอก (17 ธ.ค. 2569): ตัวเลือกของผลงาน/เป้าหมาย (null = ตัวเลข) และค่าที่นับว่าผ่าน */
+  options?: string[] | null;
+  targetOptions?: string[] | null;
+  passValues?: string[] | null;
 }
+const FISCAL_MONTH_KEYS = ['oct', 'nov', 'dece', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep'];
 // เดือนตามปีงบ: คีย์ในตาราง ↔ เลขเดือน ↔ คีย์ของ kpi-rollup
 export const HIER_MONTHS: { key: string; m: number; mk: string }[] = [
   { key: 'oct', m: 10, mk: 'm10' }, { key: 'nov', m: 11, mk: 'm11' }, { key: 'dece', m: 12, mk: 'm12' },
@@ -55,6 +61,12 @@ export const HIER_MONTHS: { key: string; m: number; mk: string }[] = [
 
 // แปลงข้อมูลจาก GET /hierarchy-results เป็นแถวลูกแบบ pre-order (ข้อย่อย → ข้อลูกของมัน … → กิจกรรมของข้อนั้น) แล้วคำนวณข้อที่คำนวณจากระดับล่าง
 // เลขข้อ: ข้อลูกใช้ลำดับ 1..n ก่อน กิจกรรมต่อท้าย (ตรงกับ backend buildItemExportRows) — ฟังก์ชันล้วน (ทดสอบได้)
+// รูปแบบการกรอกของข้อย่อย/กิจกรรม → ตัวเลือกของแถวลูก (17 ธ.ค. 2569)
+function hierFormat(raw: any): { options: string[] | null; targetOptions: string[] | null; passValues: string[] | null } {
+  const vf = parseValueFormat(raw);
+  return { options: fieldOptions(vf, 'result'), targetOptions: fieldOptions(vf, 'target'), passValues: passValuesOf(vf) };
+}
+
 export function buildHierRows(data: any, parentNo: string): HierRow[] {
   const rows: HierRow[] = [];
   const subs: any[] = data?.subs || [];
@@ -78,14 +90,14 @@ export function buildHierRows(data: any, parentNo: string): HierRow[] {
       const sm = toMonths(s);
       rows.push({ kind: 'sub', id, subId: id, parentSubId: p, level, no, name: s.sub_indicator_name, valueType: 'number',
         auto: s.rollup_mode === 'auto' && kids.length + myActs.length > 0, target: s.target ?? s.target_percentage ?? '', locked: !!s.locked,
-        lockedMonths: (s.locked_months || []).map(Number), months: sm, _orig: { ...sm } });
+        lockedMonths: (s.locked_months || []).map(Number), months: sm, _orig: { ...sm }, ...hierFormat(s.value_format) });
       walk(id, no, level + 1, seen);
       myActs.forEach((a: any, ai: number) => {
         const am = toMonths(a);
         rows.push({ kind: 'activity', id: Number(a.id), subId: id, parentSubId: id, level: level + 1, no: itemNumber(a.item_no, no, kids.length + ai),
           name: a.activity_name, valueType: a.value_type === 'check' ? 'check' : 'number', auto: false,
           target: a.value_type === 'check' ? '' : (a.target ?? a.target_percentage ?? ''), locked: !!a.locked,
-          lockedMonths: (a.locked_months || []).map(Number), months: am, _orig: { ...am } });
+          lockedMonths: (a.locked_months || []).map(Number), months: am, _orig: { ...am }, ...(a.value_type === 'check' ? {} : hierFormat(a.value_format)) });
       });
     });
   };
@@ -97,8 +109,8 @@ export function buildHierRows(data: any, parentNo: string): HierRow[] {
 // ข้อที่คำนวณจากระดับล่าง = kpiRollup.rollupTree() (กิจกรรมทำแล้ว = 100 / ยังไม่ทำ = 0) — กติกาเดียวกับ backend loadEffectiveSubMonthly()
 export function recomputeHierRows(rows: HierRow[]) {
   const nodes: RollupNode[] = rows.map(r => r.kind === 'sub'
-    ? { key: 's' + r.id, parentKey: r.parentSubId === null ? null : 's' + r.parentSubId, kind: 'sub', auto: r.auto }
-    : { key: 'a' + r.id, parentKey: 's' + r.subId, kind: 'activity', valueType: r.valueType });
+    ? { key: 's' + r.id, parentKey: r.parentSubId === null ? null : 's' + r.parentSubId, kind: 'sub', auto: r.auto, passValues: r.passValues ?? null }
+    : { key: 'a' + r.id, parentKey: 's' + r.subId, kind: 'activity', valueType: r.valueType, passValues: r.passValues ?? null });
   const values: { [key: string]: { [mk: string]: unknown } } = {};
   for (const r of rows) {
     const v: { [mk: string]: unknown } = {};
@@ -3661,6 +3673,8 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   }
   // ข้อความในคอลัมน์ร้อยละ: กรอกเองแต่ยังไม่กรอก = '-'
   pctText(item: any): string {
+    const ch = this.choiceResultOf(item);
+    if (ch && ch.pct === null) return '-';
     if (isManualPct(item) && manualPctNumber(item) === null) return '-';
     return this.calcPercent(item).toFixed(2) + '%';
   }
@@ -3668,6 +3682,10 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // แถวลูกใช้เงื่อนไขเป้าหมายของตัวชี้วัดหลัก (cond = item.target_condition)
   hierPct(row: HierRow, cond?: any, item?: any): string {
     if (row.valueType === 'check') return '';
+    if (row.passValues && !row.auto) {   // ผลงานแบบตัวเลือก (17 ธ.ค. 2569): ค่าล่าสุดผ่าน = 100 / ไม่ผ่าน = 0
+      const last = this.hierLastValue(row, item);
+      return last ? (row.passValues.includes(last) ? '100.00' : '0.00') : '';
+    }
     const last = this.hierLastValue(row, item);
     if (isNaN(parseFloat(last))) return '';
     const r = evaluateTarget(last, row.target, cond);
@@ -3873,6 +3891,17 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // ผลงานรวมรายเดือนของตัวชี้วัดหลักจากข้อย่อย = ผลรวม "ผลงานล่าสุดของแต่ละข้อ ณ เดือนนั้น" ÷ จำนวนข้อย่อยทั้งหมด
   // ข้อที่ไม่ได้บันทึกในเดือนนั้นใช้ค่าล่าสุดของเดือนก่อนหน้า (ยังไม่เคยบันทึก = 0) → ข้อที่ผ่านแล้วไม่ต้องบันทึกซ้ำ
   // เดือนที่ไม่มีข้อใดบันทึกเลย = null — ต้องตรงกับ loadSubAggregates() ฝั่ง backend
+  /** รูปแบบการกรอกของข้อย่อยในหน้าต่างบันทึกผลงานย่อย (แคชที่แถว) — opts = ตัวเลือกผลงาน, topts = ตัวเลือกเป้าหมาย, pass = ค่าที่นับว่าผ่าน */
+  subChoice(s: any): { opts: string[] | null; topts: string[] | null; pass: string[] | null } {
+    if (!s) return { opts: null, topts: null, pass: null };
+    if (s._vfSrc !== s.value_format || !s._vfc) {
+      const vf = parseValueFormat(s.value_format);
+      s._vfSrc = s.value_format;
+      s._vfc = { opts: fieldOptions(vf, 'result'), topts: fieldOptions(vf, 'target'), pass: passValuesOf(vf) };
+    }
+    return s._vfc;
+  }
+
   getSubMonthlyAggregates(): { [month: number]: number | null } {
     const out: { [month: number]: number | null } = {};
     // ผลงานหลักคิดจากข้อย่อยระดับบนสุดเท่านั้น (ข้อลูกมีผลผ่านข้อแม่ที่คำนวณจากระดับล่าง) — ตรงกับ backend loadSubAggregates()
@@ -3882,7 +3911,10 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
       let has = false;
       list.forEach((s: any, idx: number) => {
         const raw = String(s._actuals?.[m] ?? '').trim();
-        if (/^-?(\d+(\.\d+)?|\.\d+)$/.test(raw)) { latest.set(idx, parseFloat(raw)); has = true; }
+        const pv = this.subChoice(s).pass;
+        if (pv) {   // ข้อย่อยแบบตัวเลือก (17 ธ.ค. 2569): ผ่าน = 100 / ไม่ผ่าน = 0 — กติกาเดียวกับ kpi-rollup
+          if (raw) { latest.set(idx, pv.includes(raw) ? 100 : 0); has = true; }
+        } else if (/^-?(\d+(\.\d+)?|\.\d+)$/.test(raw)) { latest.set(idx, parseFloat(raw)); has = true; }
       });
       if (!has || list.length === 0) { out[m] = null; continue; }
       let sum = 0;
@@ -3967,12 +3999,15 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // ค่าเดือนล่าสุดที่มีผลงาน (ลำดับย้อนกลับ ก.ย.→ต.ค.) — format จำนวนเต็ม/2 ตำแหน่ง
   getSubLastActual(sub: any): string {
     const v = this.subLastRaw(sub);
+    if (v !== null && this.subChoice(sub).opts) return String(v);   // ผลงานแบบตัวเลือก = ข้อความตามที่เลือก
     return v === null ? '' : this.formatNum(v);
   }
 
   // % เทียบเป้าหมาย — int ถ้าเต็ม, 2 ทศนิยมถ้ามีเศษ
   getSubPct(sub: any): string {
     const actualRaw = this.subLastRaw(sub);
+    const pv = this.subChoice(sub).pass;
+    if (pv) return actualRaw === null || String(actualRaw).trim() === '' ? '' : (pv.includes(String(actualRaw).trim()) ? '100' : '0');   // ตัวเลือก: ผ่าน 100 / ไม่ผ่าน 0
     const actual = parseFloat(actualRaw as any);
     const target = parseFloat(sub?._target);
     if (!isFinite(actual) || !isFinite(target) || target === 0) return '';
@@ -4066,6 +4101,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
         <li style="color:#047857">ช่องที่จะเปลี่ยนค่า <b>${plan.changes.length.toLocaleString()}</b></li>
         ${line(plan.same, 'ค่าเท่าเดิม (ไม่เปลี่ยน)', '#6b7280')}
         ${line(plan.tooLong, 'ข้าม — ข้อความยาวเกิน 100 ตัวอักษร', '#b45309')}
+        ${line(plan.invalid || 0, 'ข้าม — ค่าไม่อยู่ในตัวเลือกของตัวชี้วัด (เช่น มี/ไม่มี)', '#b45309')}
         ${line(plan.unmatchedRows.length, 'ข้าม — แถวที่ไม่ใช่ข้อย่อยของตัวชี้วัดนี้ หรือเป็นของหน่วยบริการ/ปีงบประมาณอื่น', '#b91c1c')}
         ${line(plan.duplicateRows.length, 'ข้าม — แถวซ้ำในไฟล์ (ใช้แถวแรก)', '#b45309')}
         ${line(plan.offQuarter || 0, 'ข้าม — เดือนกลางไตรมาส (ตัวชี้วัดนี้บันทึกรายไตรมาส: ธ.ค. / มี.ค. / มิ.ย. / ก.ย.)', '#b45309')}
@@ -4314,6 +4350,9 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
     } else if (formula && !validateFormula(formula, parseCustomVars(item.custom_vars).map(v => v.key))) {
       // ตัวชี้วัดที่ตั้งสูตรคำนวณผลงาน — evaluator เดียวกับ backend (ผลตรงกับ kpi_summary/Export)
       lastActual = evaluateFormula(formula, item, item.target_value, item.prev_year, customValuesOf(item)) ?? '';
+    } else if (this.vfOf(item)?.result) {
+      // ผลงานแบบตัวเลือก (17 ธ.ค. 2569) — ค่าเดือนล่าสุดที่กรอก (ทุกตัวเลือกนับ)
+      lastActual = this.choiceResultOf(item)?.value ?? '';
     } else if (Number(item.is_cumulative) === 1) {
       // ตัวชี้วัดสะสม: รวมค่าตัวเลขทุกเดือนที่มีข้อมูล
       const nums = fiscalOrder.map(m => parseFloat(item[m])).filter(n => !isNaN(n));
@@ -4420,7 +4459,15 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // =====================================================================================================
   get editPerms(): EditPerms {
     return { canEditActual: this.canEditActual, canEditTarget: this.canEditTarget, rowLocked: (i: any) => this.isForeignRow(i),
-      cellLocked: (i: any, field: string) => this.isQuarterOffMonth(i, field) };
+      cellLocked: (i: any, field: string) => this.isQuarterOffMonth(i, field),
+      valueInvalid: (i: any, field: string, v: string) => this.isChoiceValueInvalid(i, field, v) };
+  }
+
+  /** ค่าที่นำเข้า/วางไม่อยู่ในตัวเลือกของช่อง (รูปแบบการกรอก 17 ธ.ค. 2569) — เป้าหมาย/เป้ารายเดือน = ตัวเลือกเป้าหมาย, เดือน = ตัวเลือกผลงาน */
+  isChoiceValueInvalid(item: any, field: string, v: string): boolean {
+    const opts = field === 'target_value' || field.startsWith('t_') ? this.choiceOpts(item, 'target')
+      : FISCAL_MONTH_KEYS.includes(field) ? this.choiceOpts(item, 'result') : null;
+    return !!opts && !!String(v ?? '').trim() && !opts.includes(String(v).trim());
   }
 
   /** ดาวน์โหลดแบบฟอร์ม Excel ของแถวที่แสดงอยู่ (พร้อมค่าปัจจุบัน) — กรอกแล้วนำเข้ากลับได้ */
@@ -4511,6 +4558,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
         ${line(plan.locked, 'ข้าม — แถวถูกล็อค', '#b45309')}
         ${line(plan.noPerm, 'ข้าม — ไม่มีสิทธิ์แก้ไขช่องนั้น', '#b45309')}
         ${line(plan.tooLong, 'ข้าม — ข้อความยาวเกิน 100 ตัวอักษร', '#b45309')}
+        ${line(plan.invalid || 0, 'ข้าม — ค่าไม่อยู่ในตัวเลือกของตัวชี้วัด (เช่น มี/ไม่มี)', '#b45309')}
         ${line(plan.unmatchedRows.length, 'ข้าม — แถวในไฟล์ที่ไม่ตรงกับรายการในตารางที่แสดงอยู่', '#b91c1c')}
         ${line(plan.duplicateRows.length, 'ข้าม — แถวซ้ำในไฟล์ (ใช้แถวแรก)', '#b45309')}
       </ul>
@@ -4525,7 +4573,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
     const touched = applyCellChanges(plan.changes);
     touched.forEach(item => this.onValueChange(item, 'oct'));
     this.cdr.detectChanges();
-    const skipped = plan.locked + plan.noPerm + plan.tooLong + plan.overflow;
+    const skipped = plan.locked + plan.noPerm + plan.tooLong + (plan.invalid || 0) + plan.overflow;
     const warn = this.anomalyCount;
     let msg = `${verb}แล้ว ${plan.changes.length.toLocaleString()} ช่อง ใน ${touched.length.toLocaleString()} รายการ`;
     if (skipped > 0) msg += ` (ข้าม ${skipped.toLocaleString()} ช่องที่ล็อค/ไม่มีสิทธิ์/เกินตาราง)`;
@@ -4551,7 +4599,32 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // ร้อยละ/ผ่านเกณฑ์ ตามเงื่อนไขเป้าหมายของตัวชี้วัด (target_condition ≥ > ≤ < =) — shared/kpi-target.ts (สำเนาเดียวกับ backend) — 22 ต.ค. 2569
   //   ≥ / > : ผลงาน ÷ เป้าหมาย × 100 (เดิม) | ≤ / < : ไม่เกินเป้าหมาย = 100, เกิน = เป้าหมาย ÷ ผลงาน × 100 | = : ค่าน้อย ÷ ค่ามาก × 100
   // ไม่มีเป้าหมาย/ผลงาน → ร้อยละ 0 และไม่ระบายแดง (เหมือนเดิม)
+  // ===== รูปแบบการกรอก เกณฑ์/เป้าหมาย/ผลงาน (17 ธ.ค. 2569 — shared/kpi-value-format.ts สำเนาเดียวกับ backend) =====
+  // แคชผลแปลงไว้ที่แถว (_vf/_vfo) — เรียกจาก template ทุกรอบ ไม่สร้าง array ใหม่ (กัน NG0100/ngFor สร้างตัวเลือกใหม่)
+  vfOf(item: any): ValueFormat | null {
+    if (!item) return null;
+    if (item._vfSrc !== item.value_format || item._vfo === undefined) {
+      item._vfSrc = item.value_format;
+      item._vf = parseValueFormat(item.value_format);
+      item._vfo = { criterion: fieldOptions(item._vf, 'criterion'), target: fieldOptions(item._vf, 'target'), result: fieldOptions(item._vf, 'result') };
+    }
+    return item._vf;
+  }
+  /** ตัวเลือกของช่อง (null = ช่องตัวเลขแบบเดิม) */
+  choiceOpts(item: any, field: 'criterion' | 'target' | 'result'): string[] | null {
+    this.vfOf(item);
+    return item?._vfo?.[field] ?? null;
+  }
+  /** ผลงานแบบตัวเลือก → { value, pass, pct } | null = ไม่ใช่ตัวเลือก */
+  choiceResultOf(item: any): { value: string | null; pass: boolean | null; pct: number | null } | null {
+    const vf = this.vfOf(item);
+    if (!vf?.result) return null;
+    return evaluateChoiceResult(vf, FISCAL_MONTH_KEYS.map(m => item[m]));
+  }
+
   calcPercent(item: any): number {
+    const ch = this.choiceResultOf(item);
+    if (ch) return ch.pct ?? 0;   // ผลงานแบบตัวเลือก: ผ่าน 100 / ไม่ผ่าน 0
     // ร้อยละแบบกรอกเอง (29 ต.ค. 2569) — ใช้ค่าที่กรอก ไม่คำนวณ
     if (isManualPct(item)) return manualPctNumber(item) ?? 0;
     // ตัวชี้วัดที่ตั้งสูตรร้อยละ (pct_formula) — ใช้สูตรแทน (ผ่าน/ไม่ผ่านยังเทียบผลงานกับเป้าหมายตามเงื่อนไข)
@@ -4560,6 +4633,8 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   isTargetMet(item: any): boolean {
+    const ch = this.choiceResultOf(item);
+    if (ch) return ch.pass === null ? !String(item.target_value ?? '').trim() : ch.pass;   // ยังไม่กรอก: มีเป้าหมาย = ไม่ผ่าน (เหมือนเดิม)
     // ร้อยละแบบกรอกเอง: ผ่าน = ร้อยละที่กรอก ≥ 100 | ยังไม่กรอก = ไม่ระบายแดง (ผู้ใช้เลือก — ไม่คำนวณจากผลงาน/เป้าหมาย)
     if (isManualPct(item)) return manualPctPass(item) ?? true;
     const r = evaluateTarget(item.last_actual, item.target_value, item.target_condition);

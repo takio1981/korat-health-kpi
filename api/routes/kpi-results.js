@@ -18,6 +18,7 @@ const { isManualResult, isManualPct, manualKey, loadManualValues, normalizeManua
 const { getUserAuditInfo, logKpiSaveAudit } = require('../services/kpi-audit');
 const { indicatorAllowsHostype, indicatorTypeSetting, resolveIndicatorHostypes } = require('../services/indicator-scope');
 const { scanDataQuality } = require('../services/data-quality');
+const { loadValueFormats, valueFormatError } = require('../services/value-format');
 
 apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
     try {
@@ -162,7 +163,7 @@ apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
                 MIN(i.pct_formula) AS pct_formula, -- สูตรร้อยละ (ว่าง = ตามเงื่อนไขเป้าหมาย)
                 MIN(i.result_manual) AS result_manual, MIN(i.pct_manual) AS pct_manual, -- ผลงานล่าสุด/ร้อยละ แบบกรอกเอง (29 ต.ค. 2569)
                 MIN(i.quarter_mode) AS quarter_mode,
-                MIN(i.unit) AS unit, -- หน่วยนับผลงาน (13 พ.ย. 2569 — แสดงประกอบ) -- วัดผลรายไตรมาส: 'quarter' | 'month_sum' | 'month_last' | 'month_avg' | NULL = รายเดือน (10 พ.ย. 2569)
+                MIN(i.unit) AS unit, MIN(i.value_format) AS value_format, -- หน่วยนับผลงาน (13 พ.ย. 2569 — แสดงประกอบ) -- วัดผลรายไตรมาส: 'quarter' | 'month_sum' | 'month_last' | 'month_avg' | NULL = รายเดือน (10 พ.ย. 2569)
                 MIN(i.target_monthly) AS target_monthly, -- เป้าหมายรายเดือน: 'latest' | 'cumulative' | NULL (เป้าหมายเดียวทั้งปี)
                 r.hospcode,
                 MIN(h.hosname) AS hosname,
@@ -768,6 +769,16 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
                 if (!qSet.has(Number(row.indicator_id))) continue;
                 for (const m of months) if (!kpiFormula.isQuarterEntryMonth('quarter', m.val)) row[m.col] = '';
             }
+            // รูปแบบการกรอก (17 ธ.ค. 2569): ผลงานแบบตัวเลือก → ช่องเดือนว่าง (kpi-setup ส่ง 0 ทุกเดือน — 0 ไม่ใช่ตัวเลือก)
+            // เป้าหมายแบบตัวเลือก → ต้องเป็นค่าในตัวเลือก (ว่างได้)
+            const vfMap = await loadValueFormats(connection, setupIds);
+            for (const row of updates) {
+                const vf = vfMap.get(Number(row.indicator_id));
+                if (!vf) continue;
+                if (vf.result) for (const m of months) row[m.col] = '';
+                const err = valueFormatError(vf, 'target', row.target_value);
+                if (err) throw Object.assign(new Error(err + ' (ตัวชี้วัด ID ' + row.indicator_id + ')'), { status: 400, code: 'VALUE_NOT_IN_OPTIONS' });
+            }
             // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569): เพิ่มตัวชี้วัดให้หน่วยบริการในปีงบที่ตัวชี้วัดยังไม่อยู่ = เพิ่มตัวชี้วัดเข้าปีงบนั้นด้วย
             // (ค่าของปี = คัดลอกจากปีก่อนหน้า → ตารางหลัก) — เฉพาะตัวที่แยกปีแล้ว (fy_scoped) ตัวแบบเดิมใช้ค่าหลักทุกปีอยู่แล้ว
             const byYear = new Map();
@@ -996,6 +1007,29 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
                     const ov = String((old.find(o => Number(o.month_bh) === m.val) || {}).actual_value ?? '').trim();
                     if (nv !== '' && nv !== ov) {
                         throw Object.assign(new Error('ตัวชี้วัดนี้บันทึกผลงานรายไตรมาส — บันทึกได้เฉพาะเดือน ธ.ค. มี.ค. มิ.ย. และ ก.ย. (ตัวชี้วัด ID ' + row.indicator_id + ')'), { status: 400, code: 'QUARTER_ENTRY_ONLY' });
+                    }
+                }
+            }
+        }
+
+        // รูปแบบการกรอก (17 ธ.ค. 2569): ผลงาน/เป้าหมายแบบตัวเลือก — ค่าที่เปลี่ยนต้องอยู่ในตัวเลือก (ค่าเดิมก่อนตั้งรูปแบบ ส่งกลับ/ล้างได้)
+        {
+            const vfMap = await loadValueFormats(connection, mtIds);
+            for (const row of updates) {
+                const vf = vfMap.get(Number(row.indicator_id));
+                if (!vf) continue;
+                const old = existingByKey.get(rowKeyOf(row)) || [];
+                const oldOf = (m, f) => String((old.find(o => Number(o.month_bh) === m.val) || {})[f] ?? '').trim();
+                for (const m of months) {
+                    const nv = String(row[m.col] ?? '').trim();
+                    if (nv && nv !== oldOf(m, 'actual_value')) {
+                        const err = valueFormatError(vf, 'result', nv);
+                        if (err) throw Object.assign(new Error(err + ' (ตัวชี้วัด ID ' + row.indicator_id + ')'), { status: 400, code: 'VALUE_NOT_IN_OPTIONS' });
+                    }
+                    const tv = String((usesMonthlyTargets(row) ? row['t_' + m.col] : row.target_value) ?? '').trim();
+                    if (tv && tv !== oldOf(m, 'target_value')) {
+                        const err = valueFormatError(vf, 'target', tv);
+                        if (err) throw Object.assign(new Error(err + ' (ตัวชี้วัด ID ' + row.indicator_id + ')'), { status: 400, code: 'VALUE_NOT_IN_OPTIONS' });
                     }
                 }
             }
