@@ -353,10 +353,11 @@ export class AuthService {
     return this.http.get(`${this.apiUrl}/departments`, { headers });
   }
 
-  getHospitals(): Observable<any> {
+  /** includeClosed = รวมหน่วยบริการที่ยกเลิก (status 2) — ใช้เฉพาะแท็บหน่วยบริการของหน้าจัดการตัวชี้วัด */
+  getHospitals(includeClosed = false): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    return this.http.get(`${this.apiUrl}/hospitals`, { headers });
+    return this.http.get(`${this.apiUrl}/hospitals${includeClosed ? '?include_closed=1' : ''}`, { headers });
   }
   createHospital(data: any): Observable<any> {
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${localStorage.getItem('kpi_token')}` });

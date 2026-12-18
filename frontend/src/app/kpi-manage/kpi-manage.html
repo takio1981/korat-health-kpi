@@ -116,6 +116,15 @@
                 <option *ngFor="let t of hosTypes" [value]="t.hostypecode">{{ t.hostypename }}</option>
               </select>
             </div>
+            <div class="relative w-32 sm:w-36">
+              <label class="absolute -top-2 left-3 bg-white px-1 text-xs font-bold text-gray-500 uppercase z-10">สถานะ</label>
+              <select id="hosp-filter-status" [(ngModel)]="hospFilterStatus" (change)="applyFilter()"
+                      class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 outline-none truncate">
+                <option value="">ทุกสถานะ</option>
+                <option value="active">กำลังใช้งาน</option>
+                <option value="closed">ยกเลิก ({{ closedHospitalCount }})</option>
+              </select>
+            </div>
             <span class="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold whitespace-nowrap">
               <i class="fas fa-hospital mr-1"></i>{{ filteredHospitals.length }} / {{ hospitals.length }} แห่ง
             </span>
@@ -193,6 +202,12 @@
                   class="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-4 py-2 rounded-lg shadow-md transition-colors text-sm font-bold whitespace-nowrap">
             <i class="fas" [ngClass]="deptCompareLoading ? 'fa-spinner fa-spin' : 'fa-exchange-alt'"></i>
             <span class="ml-2">{{ deptCompareLoading ? 'กำลังเทียบ...' : (deptCompareSummary ? 'เทียบ KHD อีกครั้ง' : 'เทียบกับ KHD') }}</span>
+          </button>
+          <button *ngIf="activeTab === 'hospitals' && isSuperAdmin" id="btn-hcode-import"
+                  (click)="openHcodeImport()"
+                  class="bg-sky-700 hover:bg-sky-800 text-white px-4 py-2 rounded-lg shadow-md transition-colors text-sm font-bold whitespace-nowrap"
+                  title="นำเข้าไฟล์ CSV/Excel จาก hcode.moph.go.th — เทียบสถานะ (กำลังใช้งาน/ยกเลิก) และข้อมูลหน่วยบริการ แล้วเลือกอัปเดต">
+            <i class="fas fa-file-import"></i><span class="ml-2">เทียบ/อัปเดตจาก hcode</span>
           </button>
           <button *ngIf="activeTab === 'hospitals' && isSuperAdmin"
                   (click)="runHospCompare()" [disabled]="hospCompareLoading"
@@ -594,7 +609,7 @@
               <p class="font-bold text-gray-900 text-sm whitespace-normal break-words" *ngIf="activeTab === 'main-indicators'">{{ item.main_indicator_name }}</p>
               <p class="font-bold text-gray-900 text-sm whitespace-normal break-words" *ngIf="activeTab === 'strategies'">{{ item.yut_name }}</p>
               <p class="font-bold text-gray-900 text-sm whitespace-normal break-words" *ngIf="activeTab === 'departments'">{{ item.dept_name }}</p>
-              <p class="font-bold text-gray-900 text-sm whitespace-normal break-words" *ngIf="activeTab === 'hospitals'">{{ item.hosname }}</p>
+              <p class="font-bold text-gray-900 text-sm whitespace-normal break-words" *ngIf="activeTab === 'hospitals'">{{ item.hosname }}<span *ngIf="isHospClosed(item)" data-badge="hosp-closed" class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700" title="ยกเลิก/ปิดบริการ — ไม่แสดงในตัวเลือกหน่วยบริการ และบันทึกผลงานใหม่ไม่ได้"><i class="fas fa-ban mr-1"></i>ยกเลิก</span></p>
               <div class="flex flex-wrap gap-1 mt-1 text-[10px] text-gray-500">
                 <span *ngIf="activeTab !== 'hospitals'" class="bg-gray-100 px-1.5 py-0.5 rounded">ID: {{ item.id }}</span>
                 <span *ngIf="activeTab === 'hospitals'" class="bg-gray-100 px-1.5 py-0.5 rounded font-mono">{{ item.hoscode }}</span>
@@ -1025,7 +1040,7 @@
 
               <ng-container *ngIf="activeTab === 'hospitals'">
                 <td class="px-4 py-3 text-gray-600 font-mono text-xs">{{ item.hoscode }}</td>
-                <td class="px-4 py-3 font-medium text-gray-900">{{ item.hosname }}</td>
+                <td class="px-4 py-3 font-medium text-gray-900" [class.opacity-60]="isHospClosed(item)">{{ item.hosname }}<span *ngIf="isHospClosed(item)" data-badge="hosp-closed" class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700" title="ยกเลิก/ปิดบริการ — ไม่แสดงในตัวเลือกหน่วยบริการ และบันทึกผลงานใหม่ไม่ได้"><i class="fas fa-ban mr-1"></i>ยกเลิก</span></td>
                 <td class="px-4 py-3 text-cyan-700 text-xs">{{ item.hostypename || item.hostype || '-' }}</td>
                 <td class="px-4 py-3 text-amber-700 text-xs"><i *ngIf="item.distname" class="fas fa-map-marker-alt mr-1"></i>{{ item.distname || '-' }}</td>
                 <td class="px-4 py-3 text-violet-700 text-xs whitespace-nowrap">{{ item.zone ? zoneLabel(item.zone) : '-' }}</td>
@@ -2730,6 +2745,7 @@
 
 <!-- Form Builder (embedded — แสดงเฉพาะ modal เมื่อกดปุ่ม fa-wpforms ในแถวตัวชี้วัด) -->
 <app-form-builder #formBuilder [embedded]="true"></app-form-builder>
+<app-hcode-import #hcodeImport (applied)="loadHospitalList()"></app-hcode-import>
 <app-api-source-editor #apiSource (changed)="onApiSourceChanged($event)"></app-api-source-editor>
 
 <!-- ===== Import Excel Modal ===== -->

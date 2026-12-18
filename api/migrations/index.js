@@ -377,6 +377,11 @@ const migrationsReady = (async () => {
         // หน้าจัดการโซน (9 พ.ย. 2569): รหัสโซน 1–99 (เดิม VARCHAR(1)) + ชื่อโซน + โซนของอำเภอในฐานข้อมูล (แทน DISTRICT_ZONES ที่ hardcode)
         // seed ครั้งแรกจาก DISTRICT_ZONES เท่านั้น — หลังจากนั้นแก้ที่แท็บ "โซน" ในหน้าจัดการตัวชี้วัด (routes/lookups.js)
         try { await db.query('ALTER TABLE chospital MODIFY zone VARCHAR(10) NULL'); } catch (e) { console.error('[Migration] chospital.zone widen:', e.message); }
+        // ที่อยู่หน่วยบริการจากไฟล์ hcode.moph.go.th ยาวเกิน 50 ตัวอักษร (18 ธ.ค. 2569 — นำเข้าข้อมูลหน่วยบริการ) — ขยายเฉพาะเมื่อยังสั้นกว่า 255
+        try {
+            const [[col]] = await db.query("SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'chospital' AND COLUMN_NAME = 'address'");
+            if (col && Number(col.len) < 255) await db.query('ALTER TABLE chospital MODIFY address VARCHAR(255) NULL');
+        } catch (e) { console.error('[Migration] chospital.address widen:', e.message); }
         try {
             await db.query(`CREATE TABLE IF NOT EXISTS zones (
                 code VARCHAR(10) NOT NULL PRIMARY KEY,

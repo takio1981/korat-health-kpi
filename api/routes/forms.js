@@ -3,7 +3,7 @@
 // ลงทะเบียนเส้นทางกับ apiRouter ตอนถูก require — server.js require ไฟล์นี้ที่ตำแหน่งเดิมของเส้นทางชุดนี้ (ลำดับเส้นทางสำคัญ)
 
 const db = require('../db');
-const { ROLE_ADMIN_ALL, requireAction, foreignWriteHospcodes, hospcodesOutOfWriteScope } = require('../core/access');
+const { ROLE_ADMIN_ALL, requireAction, foreignWriteHospcodes, hospcodesOutOfWriteScope, closedHospcodes, HOSPITAL_CLOSED_CODE, hospitalClosedMessage } = require('../core/access');
 const { getDataEntryLockState, DATA_ENTRY_LOCKED_MESSAGE } = require('../services/data-entry-lock');
 const { apiRouter } = require('../core/router');
 const { authenticateToken, isSuperAdmin } = require('../core/auth');
@@ -339,6 +339,8 @@ apiRouter.post('/dynamic-data/:table_name', authenticateToken, async (req, res) 
     if ((await hospcodesOutOfWriteScope(req.user, [data.hospcode])).length > 0) {
         return res.status(403).json({ success: false, code: 'OUT_OF_SCOPE_HOSPCODE', message: 'ไม่มีสิทธิ์บันทึกข้อมูลหน่วยบริการนี้' });
     }
+    const closedForm = await closedHospcodes([data.hospcode]);
+    if (closedForm.length > 0) return res.status(403).json({ success: false, code: HOSPITAL_CLOSED_CODE, message: hospitalClosedMessage(closedForm) });
     if (!ROLE_ADMIN_ALL.includes(req.user.role) && await getDataEntryLockState()) {
         return res.status(403).json({ success: false, code: 'DATA_ENTRY_LOCKED', message: DATA_ENTRY_LOCKED_MESSAGE });
     }

@@ -6,7 +6,7 @@ const db = require('../db');
 const { pendingReviewSumSql, rowStatusSql } = require('../core/sql');
 const kpiFormula = require('../kpi-formula');
 const { TARGET_MONTHLY_MODES, normalizeTargetMonthly, aggregateMonthlyTarget } = require('../kpi-target');
-const { ROLE_ADMIN_ALL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT, foreignWriteHospcodes, getDistrictId, getPermsForUser, hospcodesOutOfWriteScope, deptIdsOf } = require('../core/access');
+const { ROLE_ADMIN_ALL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT, foreignWriteHospcodes, getDistrictId, getPermsForUser, hospcodesOutOfWriteScope, deptIdsOf, closedHospcodes, HOSPITAL_CLOSED_CODE, hospitalClosedMessage, hospitalOpenSql } = require('../core/access');
 const { getDataEntryLockState, DATA_ENTRY_LOCKED_MESSAGE } = require('../services/data-entry-lock');
 const { FISCAL_ORD_SQL } = require('../services/review-status');
 const { apiRouter } = require('../core/router');
@@ -168,6 +168,7 @@ apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
                 r.hospcode,
                 MIN(h.hosname) AS hosname,
                 MIN(h.hostype) AS hostype,
+                MIN(h.status) AS hos_status, -- 2 = หน่วยบริการยกเลิก/ปิดบริการ (บันทึกผลงานใหม่ไม่ได้ — 18 ธ.ค. 2569)
                 MIN(ht.hostypename) AS hostypename,
                 MIN(dist.distname) AS distname
             FROM kpi_results r
@@ -272,7 +273,7 @@ apiRouter.get('/bulk-add-kpi/preview', authenticateToken, isAdmin, async (req, r
         const filterDeptId = req.user.role === 'admin_ssj' ? req.user.deptId : (dept_id || null);
         if (filterDeptId) { indWhere += ' AND dept_id = ?'; indParams.push(filterDeptId); }
         const [indicators] = await db.query(`SELECT id, evaluation_mode, required_off_types FROM kpi_indicators_fy ${indWhere}`, indParams);
-        const [hospitals] = await db.query("SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18')");
+        const [hospitals] = await db.query(`SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18') AND ${hospitalOpenSql()}`);
         const [existing] = await db.query('SELECT indicator_id, hospcode FROM kpi_results WHERE year_bh = ? GROUP BY indicator_id, hospcode', [year_bh]);
         const existSet = new Set(existing.map(r => `${r.indicator_id}_${r.hospcode}`));
 
@@ -316,7 +317,7 @@ apiRouter.post('/bulk-add-kpi', authenticateToken, isAdmin, async (req, res) => 
         if (filterDeptId) { indWhere += ' AND dept_id = ?'; indParams.push(filterDeptId); }
         const [indicators] = await db.query(`SELECT id, target_percentage, evaluation_mode, required_off_types FROM kpi_indicators_fy ${indWhere}`, indParams);
         // ดึงเฉพาะ รพ., สสอ., รพ.สต. (hostype 05,06,07,18) — กรองแคบลงต่อตัวชี้วัดด้วย resolveIndicatorHostypes() ด้านล่าง
-        const [hospitals] = await db.query("SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18')");
+        const [hospitals] = await db.query(`SELECT hoscode, hostype FROM chospital WHERE hostype IN ('05','06','07','18') AND ${hospitalOpenSql()}`);
         if (indicators.length === 0) return res.json({ success: true, message: 'ไม่มีตัวชี้วัดที่ active', inserted: 0, skipped: 0 });
         if (hospitals.length === 0) return res.json({ success: true, message: 'ไม่มีหน่วยบริการในระบบ', inserted: 0, skipped: 0 });
 
@@ -715,6 +716,11 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
         if (outHc.length > 0) {
             return res.status(403).json({ success: false, code: 'OUT_OF_SCOPE_HOSPCODE', message: `ไม่มีสิทธิ์บันทึกผลงานของหน่วยบริการนอกขอบเขตของท่าน (พบ: ${outHc.slice(0, 5).join(', ')})` });
         }
+    }
+    // หน่วยบริการที่ยกเลิก/ปิดบริการ (chospital.status = 2) ห้ามบันทึกผลงานใหม่ทุกโหมด ทุกสิทธิ์ (18 ธ.ค. 2569)
+    const closedHc = await closedHospcodes(updates.map(r => (r && r.hospcode) || hospcodeToSave));
+    if (closedHc.length > 0) {
+        return res.status(403).json({ success: false, code: HOSPITAL_CLOSED_CODE, message: hospitalClosedMessage(closedHc) });
     }
     // ปิดการคีย์ข้อมูลของระบบ (22 พ.ย. 2569) — เดิมตรวจเฉพาะหน้าจอและข้อย่อย/กิจกรรม: เรียก API ตรงแล้วบันทึกได้แม้ปิดการคีย์
     if (!ROLE_ADMIN_ALL.includes(user.role) && await getDataEntryLockState()) {

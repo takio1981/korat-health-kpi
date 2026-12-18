@@ -3,11 +3,12 @@
 // ลงทะเบียนเส้นทางกับ apiRouter ตอนถูก require — server.js require ไฟล์นี้ที่ตำแหน่งเดิมของเส้นทางชุดนี้ (ลำดับเส้นทางสำคัญ)
 
 const db = require('../db');
-const { ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, getDistrictId, requireAction, deptIdsOf } = require('../core/access');
+const { ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, getDistrictId, requireAction, deptIdsOf, hasPageAccess, hospitalOpenSql } = require('../core/access');
 const { apiRouter } = require('../core/router');
 const { authenticateToken, isSuperAdmin } = require('../core/auth');
 const { isZoneCode } = require('../core/zones');
 const { zoneOfDistrictDb, zoneExists, loadZoneData, invalidateZoneCache } = require('../services/zones');
+const hcode = require('../services/hcode-import');
 
 // โซนที่บันทึกกับหน่วยบริการ: ส่งมา = ต้องเป็นรหัสโซนที่มีอยู่ (ตาราง zones) | ว่าง/ไม่ส่ง = โซนของอำเภอ (district_zones) | undefined คืน = ค่าไม่ถูกต้อง
 async function hospitalZoneOf(zone, distid) {
@@ -36,20 +37,26 @@ apiRouter.get('/departments', authenticateToken, async (req, res) => {
 
 // GET /hospitals — กรองตาม role scope: ROLE_SCOPE_HOSPCODE เห็นเฉพาะ hoscode ตัวเอง, ROLE_SCOPE_DISTRICT เห็นทุก hoscode ในอำเภอตัวเอง
 // role อื่น (super_admin, admin_ssj) เห็นทุกหน่วยบริการ (ตาราง Role System ใน CLAUDE.md — admin_ssj scope คือ "ทุก hospcode")
+// หน่วยบริการที่ยกเลิก/ปิดบริการ (status = 2) ไม่อยู่ในรายการ (18 ธ.ค. 2569) — ?include_closed=1 = ทุกแห่ง (เฉพาะผู้ที่เข้าหน้าจัดการตัวชี้วัดได้ — แท็บหน่วยบริการ)
 apiRouter.get('/hospitals', authenticateToken, async (req, res) => {
     try {
         const user = req.user;
-        let where = '';
+        const clauses = [];
         const params = [];
         if (ROLE_SCOPE_HOSPCODE.includes(user.role) && user.hospcode) {
-            where = 'WHERE h.hoscode = ?';
+            clauses.push('h.hoscode = ?');
             params.push(user.hospcode);
         } else if (ROLE_SCOPE_DISTRICT.includes(user.role) && user.hospcode) {
             const distid = await getDistrictId(user.hospcode);
-            if (distid) { where = 'WHERE h.distid = ?'; params.push(distid); }
+            if (distid) { clauses.push('h.distid = ?'); params.push(distid); }
         }
+        const includeClosed = String(req.query.include_closed || '') === '1'
+            && (user.role === 'super_admin' || hasPageAccess(user.role, 'kpi-manage'));
+        if (!includeClosed) clauses.push(hospitalOpenSql('h'));
+        const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
         const [hospitals] = await db.query(`
-            SELECT h.hoscode, h.hosname, h.hostype, h.provcode, h.distcode, h.distid, h.zone,
+            SELECT h.hoscode, h.hosname, h.hostype, h.provcode, h.distcode, h.distid, h.zone, h.status,
+                   h.address, h.mu, h.postcode, h.hoscodenew, h.bed,
                    t.hostypename, d.distname
               FROM chospital h
          LEFT JOIN chostype t ON t.hostypecode = h.hostype
@@ -83,6 +90,103 @@ apiRouter.post('/hospitals', authenticateToken, requireAction('kpi-manage', 'add
             [req.user.userId, 'HOSPITAL_CREATE', 'chospital', JSON.stringify(req.body), req.ip]);
         res.json({ success: true, message: 'เพิ่มหน่วยบริการเรียบร้อย' });
     } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+});
+
+// ===== นำเข้าข้อมูลหน่วยบริการจากไฟล์ hcode.moph.go.th (CSV/Excel) — 18 ธ.ค. 2569 (ผู้ใช้สั่ง: super_admin เท่านั้น, แสดงผลเทียบก่อน ผู้ดูแลติ๊กเลือกแล้วกดอัปเดตเอง) =====
+// หน้าจออ่านไฟล์เป็นตาราง (แถวแรก = หัวคอลัมน์) แล้วส่ง { table } — server อ่าน/เทียบใหม่เองทุกครั้ง (apply ไม่รับค่าที่หน้าจอคำนวณ)
+function hcodeSuperAdminOnly(req, res, next) {
+    if (req.user && req.user.role === 'super_admin') return next();
+    res.status(403).json({ success: false, code: 'SUPER_ADMIN_ONLY', message: 'นำเข้าข้อมูลหน่วยบริการได้เฉพาะผู้ดูแลระบบสูงสุด (Super Admin)' });
+}
+const HCODE_MAX_ROWS = 60000;
+async function hcodeCompareFromBody(body) {
+    const table = body && body.table;
+    if (!Array.isArray(table) || table.length < 2) { const e = new Error('ไม่พบข้อมูลในไฟล์'); e.status = 400; throw e; }
+    if (table.length > HCODE_MAX_ROWS) { const e = new Error(`ไฟล์ใหญ่เกิน ${HCODE_MAX_ROWS} แถว`); e.status = 400; throw e; }
+    const parsed = hcode.parseHcodeTable(table);
+    if (parsed.missing.length) {
+        const e = new Error('ไม่ใช่ไฟล์จาก hcode.moph.go.th — ไม่พบคอลัมน์: ' + parsed.missing.map(k => ({ name: 'ชื่อ', code5: 'รหัส 5 หลัก', statusText: 'สถานะการใช้งาน' }[k] || k)).join(', '));
+        e.status = 400; throw e;
+    }
+    const [local] = await db.query('SELECT hoscode, hosname, hostype, provcode, distcode, distid, status, address, mu, postcode, hoscodenew, bed FROM chospital');
+    const [chostypes] = await db.query('SELECT hostypecode, hostypename FROM chostype ORDER BY hostypecode');
+    const [districts] = await db.query('SELECT distid, distname FROM co_district');
+    const cmp = hcode.compareHospitals(local, parsed.records, { chostypes, districts });
+    cmp.summary.skipped_rows = parsed.skipped;
+    return { cmp, chostypes };
+}
+
+// POST /hospitals/hcode-compare { table } — อ่านอย่างเดียว
+apiRouter.post('/hospitals/hcode-compare', authenticateToken, hcodeSuperAdminOnly, async (req, res) => {
+    try {
+        const { cmp, chostypes } = await hcodeCompareFromBody(req.body);
+        res.json({ success: true, ...cmp, fields: hcode.HCODE_FIELDS, field_labels: hcode.HCODE_FIELD_LABELS, chostypes });
+    } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
+});
+
+// POST /hospitals/hcode-apply { table, updates: [{ hoscode, fields: [...] }], adds: [{ hoscode, hostype }] }
+// อัปเดตเฉพาะช่องที่เลือกและยังต่างจากไฟล์จริง | เพิ่มเฉพาะรหัสที่ยังไม่มี + ประเภทหน่วยบริการ/อำเภอถูกต้อง — ธุรกรรมเดียว
+apiRouter.post('/hospitals/hcode-apply', authenticateToken, hcodeSuperAdminOnly, async (req, res) => {
+    let conn;
+    try {
+        const { cmp, chostypes } = await hcodeCompareFromBody(req.body);
+        const updates = Array.isArray(req.body.updates) ? req.body.updates : [];
+        const adds = Array.isArray(req.body.adds) ? req.body.adds : [];
+        if (!updates.length && !adds.length) return res.status(400).json({ success: false, message: 'ยังไม่ได้เลือกรายการ' });
+        const changedMap = new Map(cmp.changed.map(c => [c.hoscode, c]));
+        const addedMap = new Map(cmp.added.map(a => [a.hoscode, a]));
+        const typeSet = new Set(chostypes.map(t => String(t.hostypecode)));
+        const result = { updated: 0, fields_updated: 0, added: 0, closed: 0, opened: 0, skipped: [] };
+        const log = { updates: [], adds: [] };
+        conn = await db.getConnection();
+        await conn.beginTransaction();
+        for (const u of updates) {
+            const code = String(u && u.hoscode || '').trim();
+            const c = changedMap.get(code);
+            if (!c) { result.skipped.push({ hoscode: code, reason: 'ไม่มีความแตกต่างกับไฟล์' }); continue; }
+            const want = new Set((Array.isArray(u.fields) ? u.fields : hcode.HCODE_FIELDS).filter(f => hcode.HCODE_FIELDS.includes(f)));
+            const diffs = c.diffs.filter(d => want.has(d.field));
+            if (!diffs.length) { result.skipped.push({ hoscode: code, reason: 'ไม่ได้เลือกช่องที่ต่างกัน' }); continue; }
+            const sets = diffs.map(d => `\`${d.field}\` = ?`).join(', ');
+            await conn.query(`UPDATE chospital SET ${sets} WHERE hoscode = ?`, [...diffs.map(d => d.to), code]);
+            result.updated++;
+            result.fields_updated += diffs.length;
+            const st = diffs.find(d => d.field === 'status');
+            if (st && Number(st.to) === hcode.STATUS_CLOSED) result.closed++;
+            if (st && Number(st.to) === hcode.STATUS_ACTIVE) result.opened++;
+            log.updates.push({ hoscode: code, diffs });
+        }
+        for (const a of adds) {
+            const code = String(a && a.hoscode || '').trim();
+            const rec = addedMap.get(code);
+            if (!rec) { result.skipped.push({ hoscode: code, reason: 'มีในระบบแล้ว หรือไม่อยู่ในไฟล์' }); continue; }
+            const hostype = String(a.hostype || rec.hostype || '').trim();
+            if (!typeSet.has(hostype)) { result.skipped.push({ hoscode: code, reason: 'ยังไม่ได้เลือกประเภทหน่วยบริการ' }); continue; }
+            if (!rec.distid) { result.skipped.push({ hoscode: code, reason: 'ไม่พบอำเภอในระบบ' }); continue; }
+            if (rec.status === null) { result.skipped.push({ hoscode: code, reason: 'อ่านสถานะไม่ได้' }); continue; }
+            const v = rec.values;
+            const zone = await zoneOfDistrictDb(rec.distid);
+            await conn.query(
+                `INSERT INTO chospital (hoscode, hosname, hostype, address, mu, subdistcode, distcode, provcode, postcode, hoscodenew, bed, status, distid, zone)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [code, v.hosname, hostype, v.address || null, v.mu || null, rec.subdist ? rec.subdist.slice(4, 6) : null,
+                    rec.distid.slice(2, 4), rec.distid.slice(0, 2), v.postcode || null, v.hoscodenew || null, v.bed || null,
+                    rec.status, rec.distid, zone || null]
+            );
+            result.added++;
+            log.adds.push({ hoscode: code, hosname: v.hosname, hostype, distid: rec.distid, status: rec.status });
+        }
+        await conn.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
+            [req.user.userId, 'HOSPITAL_HCODE_IMPORT', 'chospital', JSON.stringify({ ...result, ...log }).slice(0, 60000), req.ip]);
+        await conn.commit();
+        if (result.added) invalidateZoneCache();
+        res.json({ success: true, message: `อัปเดต ${result.updated} แห่ง · เพิ่ม ${result.added} แห่ง`, ...result });
+    } catch (e) {
+        if (conn) { try { await conn.rollback(); } catch (_) { /* ignore */ } }
+        res.status(e.status || 500).json({ success: false, message: e.message });
+    } finally {
+        if (conn) conn.release();
+    }
 });
 
 // PUT /hospitals/:hoscode — update
@@ -138,7 +242,7 @@ apiRouter.get('/hostype', authenticateToken, async (req, res) => {
         const [rows] = await db.query(`
             SELECT t.hostypecode, t.hostypename, COUNT(h.hoscode) AS hospital_count
             FROM chostype t
-            LEFT JOIN chospital h ON h.hostype = t.hostypecode ${hospJoinWhere}
+            LEFT JOIN chospital h ON h.hostype = t.hostypecode AND ${hospitalOpenSql('h')} ${hospJoinWhere}
             GROUP BY t.hostypecode, t.hostypename
             HAVING hospital_count > 0
             ORDER BY t.hostypecode

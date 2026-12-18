@@ -1341,6 +1341,18 @@ describe('DashboardComponent', () => {
     });
   });
 
+  // หน่วยบริการยกเลิก/ปิดบริการ (hos_status = 2 — 18 ธ.ค. 2569): แสดงผลงานเดิม แต่แก้ไขไม่ได้ทุกสิทธิ์ (backend 403 HOSPITAL_CLOSED)
+  it('แถวของหน่วยบริการที่ยกเลิก = อ่านอย่างเดียว แม้เป็น super_admin', () => {
+    const c: any = component;
+    c.isSuperAdmin = true; c.isEditing = true;
+    const closed = row('2569', { hospcode: '10890', hos_status: '2' });
+    const open = row('2569', { hospcode: '10891', hos_status: '1' });
+    expect(c.isClosedHospitalRow(closed)).toBe(true);
+    expect(c.isRowLocked(closed)).toBe(true);
+    expect(c.editPerms.rowLocked(closed)).toBe(true);
+    expect(c.isRowLocked(open)).toBe(false);
+  });
+
   describe('ตัวชี้วัดวัดผลรายไตรมาส (quarter_mode — 10 พ.ย. 2569)', () => {
     it('บันทึกรายไตรมาส: ปิดการกรอกเดือนกลางไตรมาส เปิดเฉพาะ ธ.ค./มี.ค./มิ.ย./ก.ย. และไม่กระทบช่องอื่น', () => {
       const item = row('2570', { quarter_mode: 'quarter', dece: '5' });

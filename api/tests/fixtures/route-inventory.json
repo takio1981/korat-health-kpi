@@ -82,6 +82,8 @@
   "GET /khupskpi/api/departments :: authenticateToken > handler",
   "GET /khupskpi/api/hospitals :: authenticateToken > handler",
   "POST /khupskpi/api/hospitals :: authenticateToken > requireAction(kpi-manage,add) > handler",
+  "POST /khupskpi/api/hospitals/hcode-compare :: authenticateToken > hcodeSuperAdminOnly > handler",
+  "POST /khupskpi/api/hospitals/hcode-apply :: authenticateToken > hcodeSuperAdminOnly > handler",
   "PUT /khupskpi/api/hospitals/:hoscode :: authenticateToken > requireAction(kpi-manage,edit) > handler",
   "DELETE /khupskpi/api/hospitals/:hoscode :: authenticateToken > isSuperAdmin > handler",
   "GET /khupskpi/api/hostype :: authenticateToken > handler",

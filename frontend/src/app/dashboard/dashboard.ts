@@ -835,7 +835,11 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   approvedThroughText = approvedThroughText;
 
   isRowLocked(item: any): boolean {
-    return !!item?.is_locked || this.isForeignRow(item);
+    return !!item?.is_locked || this.isForeignRow(item) || this.isClosedHospitalRow(item);
+  }
+  /** หน่วยบริการยกเลิก/ปิดบริการ (chospital.status = 2) — แสดงผลงานเดิม แต่บันทึกใหม่ไม่ได้ (18 ธ.ค. 2569) */
+  isClosedHospitalRow(item: any): boolean {
+    return String(item?.hos_status ?? '').trim() === '2';
   }
 
   // admin_cup / admin_ssj / super_admin เห็นปุ่มขอแก้ไขเป้าหมายเมื่อล็อค
@@ -4458,7 +4462,7 @@ export class DashboardComponent implements OnInit, OnDestroy, AfterViewInit {
   // (สิทธิ์/การล็อค/การยืนยัน ใช้เส้นทางบันทึกเดิมทั้งหมด) | ตรรกะอยู่ใน shared/kpi-excel.ts
   // =====================================================================================================
   get editPerms(): EditPerms {
-    return { canEditActual: this.canEditActual, canEditTarget: this.canEditTarget, rowLocked: (i: any) => this.isForeignRow(i),
+    return { canEditActual: this.canEditActual, canEditTarget: this.canEditTarget, rowLocked: (i: any) => this.isForeignRow(i) || this.isClosedHospitalRow(i),
       cellLocked: (i: any, field: string) => this.isQuarterOffMonth(i, field),
       valueInvalid: (i: any, field: string, v: string) => this.isChoiceValueInvalid(i, field, v) };
   }

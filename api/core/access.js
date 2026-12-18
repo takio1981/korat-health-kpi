@@ -366,6 +366,19 @@ async function hospcodesOutOfWriteScope(user, hospcodes) {
     return [];
 }
 
+// หน่วยบริการที่ยกเลิก/ปิดบริการ (chospital.status = 2 — 18 ธ.ค. 2569 ผู้ใช้สั่ง): ซ่อนจากตัวเลือก + ห้ามบันทึกผลงานใหม่ (ผลงานเดิมยังแสดงในรายงาน)
+const HOSPITAL_CLOSED_STATUS = 2;
+const HOSPITAL_CLOSED_CODE = 'HOSPITAL_CLOSED';
+// เงื่อนไข SQL "เปิดให้บริการ" (status ว่าง/อื่นที่ไม่ใช่ 2 = ยังใช้งาน)
+const hospitalOpenSql = (alias = '') => `COALESCE(${alias ? alias + '.' : ''}status, 1) <> ${HOSPITAL_CLOSED_STATUS}`;
+async function closedHospcodes(hospcodes) {
+    const list = [...new Set((hospcodes || []).map(h => String(h ?? '').trim()).filter(Boolean))];
+    if (!list.length) return [];
+    const [rows] = await db.query('SELECT hoscode FROM chospital WHERE hoscode IN (?) AND status = ?', [list, HOSPITAL_CLOSED_STATUS]);
+    return rows.map(r => String(r.hoscode).trim());
+}
+const hospitalClosedMessage = (codes) => `หน่วยบริการนี้ยกเลิก/ปิดบริการแล้ว บันทึกผลงานใหม่ไม่ได้ (${codes.slice(0, 5).join(', ')})`;
+
 // === User Permissions cache (userId → perms, TTL 60s) ===
 const _userPermCache = new Map();
 const USER_PERM_TTL = 60 * 1000;
@@ -396,4 +409,4 @@ setInterval(() => {
     for (const [k, v] of _userPermCache.entries()) if (v.expiry < now) _userPermCache.delete(k);
 }, 5 * 60 * 1000);
 
-module.exports = { ROLE_MULTI_DEPT, deptIdsOf, ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT, foreignWriteHospcodes, PAGE_ACCESS_ROLES, PAGE_ACCESS_PAGES, PAGE_ACCESS_DEFAULT_ENABLED, loadRolePageAccessCache, hasPageAccess, PAGE_ACCESS_RULES, resolvePageKeyFromPath, ACTION_ACCESS_ROLES, ACTION_ACCESS_PAGES, ACTION_TYPES, ACTION_ACCESS_DEFAULT_ENABLED, loadRoleActionAccessCache, hasActionAccess, requireAction, requireAnyAction, ROLE_ADMIN_ALL, ROLE_ADMIN_CENTRAL, ROLE_ADMIN_LOCAL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, getDistrictId, getPermsForUser, invalidateUserPermCache, indicatorsOutsideOwnDept, OUTSIDE_DEPT_MESSAGE, canAccessHospcode, hospcodesOutOfWriteScope };
+module.exports = { ROLE_MULTI_DEPT, deptIdsOf, ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT, foreignWriteHospcodes, PAGE_ACCESS_ROLES, PAGE_ACCESS_PAGES, PAGE_ACCESS_DEFAULT_ENABLED, loadRolePageAccessCache, hasPageAccess, PAGE_ACCESS_RULES, resolvePageKeyFromPath, ACTION_ACCESS_ROLES, ACTION_ACCESS_PAGES, ACTION_TYPES, ACTION_ACCESS_DEFAULT_ENABLED, loadRoleActionAccessCache, hasActionAccess, requireAction, requireAnyAction, ROLE_ADMIN_ALL, ROLE_ADMIN_CENTRAL, ROLE_ADMIN_LOCAL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, getDistrictId, getPermsForUser, invalidateUserPermCache, indicatorsOutsideOwnDept, OUTSIDE_DEPT_MESSAGE, canAccessHospcode, hospcodesOutOfWriteScope, HOSPITAL_CLOSED_STATUS, HOSPITAL_CLOSED_CODE, hospitalOpenSql, closedHospcodes, hospitalClosedMessage };

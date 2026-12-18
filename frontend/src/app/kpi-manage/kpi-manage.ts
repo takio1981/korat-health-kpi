@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../services/auth';
 import { FormBuilderComponent } from '../form-builder/form-builder';
+import { HcodeImportComponent, hcodeStatusText } from '../shared/hcode-import';
 import { ApiSourceEditorComponent } from '../shared/api-source-editor';
 import { getCurrentFiscalYear } from '../shared/fiscal-year.util';
 import { validateFormula, evaluateFormula, usesPrevYear, usesBase, formulaVarNames, isValidVarKey, FORMULA_FUNCTIONS, normalizeQuarterMode, quarterResultFormula } from '../shared/kpi-formula';
@@ -84,12 +85,13 @@ const KHD_NOT_PRECHECKED: string[] = ['table_process', 'fiscal_year', 'status', 
 @Component({
   selector: 'app-kpi-manage',
   standalone: true,
-  imports: [CommonModule, FormsModule, FormBuilderComponent, ApiSourceEditorComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent, ValueFormatEditorComponent],
+  imports: [CommonModule, FormsModule, FormBuilderComponent, ApiSourceEditorComponent, FormulaBadgeComponent, ZoneBadgeComponent, AiFormulaHelperComponent, ZoneManagerComponent, ValueFormatEditorComponent, HcodeImportComponent],
   templateUrl: './kpi-manage.html'
 })
 export class KpiManageComponent implements OnInit {
   @ViewChild('formBuilder') formBuilder?: FormBuilderComponent;
   @ViewChild('apiSource') apiSource?: ApiSourceEditorComponent;
+  @ViewChild('hcodeImport') hcodeImport?: HcodeImportComponent;
   /** ตั้งค่าดึงผลงานจาก API (JSON) ต่อตัวชี้วัด (13 ธ.ค. 2569 — super_admin) indicator_id → config */
   apiSources = new Map<number, any>();
   private authService = inject(AuthService);
@@ -135,6 +137,23 @@ export class KpiManageComponent implements OnInit {
     this.applyFilter();
   }
   hospFilterHostype: string = '';
+  /** '' = ทุกสถานะ | 'active' | 'closed' (chospital.status = 2) */
+  hospFilterStatus: '' | 'active' | 'closed' = '';
+  hospStatusText = hcodeStatusText;
+  isHospClosed(h: any): boolean { return String(h?.status ?? '').trim() === '2'; }
+  get closedHospitalCount(): number { return this.hospitals.filter(h => this.isHospClosed(h)).length; }
+
+  loadHospitalList() {
+    this.authService.getHospitals(true).subscribe(res => {
+      if (res.success) {
+        this.hospitals = res.data;
+        this.filteredHospitals = [...this.hospitals];
+        if (this.activeTab === 'hospitals') this.applyFilter();
+        this.cdr.detectChanges();
+      }
+    });
+  }
+  openHcodeImport() { this.hcodeImport?.openWith(this.hospitals); }
   searchTerm: string = '';
   filterActive: string = ''; // '' = ทั้งหมด, '1' = เปิดใช้งาน, '0' = ปิดใช้งาน
   // Extra indicators filter — หมวดหมู่หลัก + กลุ่มงาน (ค่าเป็น string ของ id เพื่อ match [value] ของ <select>)
@@ -444,15 +463,8 @@ export class KpiManageComponent implements OnInit {
     this.authService.getHosTypes().subscribe(res => {
       if (res.success) { this.hosTypes = res.data; this.cdr.detectChanges(); }
     });
-    // โหลด hospitals
-    this.authService.getHospitals().subscribe(res => {
-      if (res.success) {
-        this.hospitals = res.data;
-        this.filteredHospitals = [...this.hospitals];
-        if (this.activeTab === 'hospitals') this.applyFilter();
-        this.cdr.detectChanges();
-      }
-    });
+    // โหลด hospitals (รวมที่ยกเลิก — แท็บนี้แสดงป้ายสถานะ)
+    this.loadHospitalList();
     // โหลด districts (สำหรับ dropdown ใน modal + filter)
     this.authService.getDistricts().subscribe(res => {
       if (res.success) { this.districts = res.data; this.cdr.detectChanges(); }
@@ -1247,6 +1259,7 @@ export class KpiManageComponent implements OnInit {
         if (!inZone(h, this.hospFilterZone)) return false;
         if (this.hospFilterDistid && String(h.distid) !== this.hospFilterDistid) return false;
         if (this.hospFilterHostype && String(h.hostype) !== this.hospFilterHostype) return false;
+        if (this.hospFilterStatus && (this.hospFilterStatus === 'closed') !== this.isHospClosed(h)) return false;
         if (search && !((h.hosname && h.hosname.toLowerCase().includes(search)) || (h.hoscode && String(h.hoscode).toLowerCase().includes(search)))) return false;
         if (this.khdCompareFilter && this.hospCompareSummary) {
           const cmp = this.hospCompareItems.find(c => String(c.hoscode).trim() === String(h.hoscode).trim());
@@ -1274,7 +1287,7 @@ export class KpiManageComponent implements OnInit {
   hasActiveFilter(): boolean {
     if (this.searchTerm) return true;
     if (this.activeTab === 'indicators') return !!(this.filterActive || this.filterMainIndicator || this.filterDept || this.filterFiscalYear || this.filterReadiness);
-    if (this.activeTab === 'hospitals') return !!(this.hospFilterZone || this.hospFilterDistid || this.hospFilterHostype);
+    if (this.activeTab === 'hospitals') return !!(this.hospFilterZone || this.hospFilterDistid || this.hospFilterHostype || this.hospFilterStatus);
     return !!this.filterActive;
   }
 
@@ -1291,6 +1304,7 @@ export class KpiManageComponent implements OnInit {
     this.hospFilterZone = '';
     this.hospFilterDistid = '';
     this.hospFilterHostype = '';
+    this.hospFilterStatus = '';
     this.khdCompareFilter = '';
     this.applyFilter();
   }

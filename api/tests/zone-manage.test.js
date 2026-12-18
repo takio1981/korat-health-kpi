@@ -93,7 +93,7 @@ describe('API จัดการโซน', () => {
         expect(rows.map(r => r.zone)).toEqual([code]);
         const ds = (await as(saToken, request(app).get(api('/districts')))).body.data;
         expect(String(ds.find(x => String(x.distid) === dist).zone)).toBe(code);
-        const hz = (await as(saToken, request(app).get(api('/hospitals')))).body.data;
+        const hz = (await as(saToken, request(app).get(api('/hospitals?include_closed=1')))).body.data;
         expect(hz.filter(h => String(h.zone) === code).length).toBe(origHosp.length);
 
         // หน่วยบริการใหม่ในอำเภอนี้ (ไม่ส่งโซน) = โซนใหม่ของอำเภอ

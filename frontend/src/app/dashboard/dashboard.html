@@ -700,7 +700,7 @@
                     <p *ngIf="item.hosname" class="text-xs text-blue-500">
                       {{ item.hosname }}
                       <span *ngIf="item.hostypename" class="ml-1 px-1.5 py-0.5 bg-cyan-50 text-cyan-700 rounded-full text-[9px] font-semibold">{{ item.hostypename }}</span>
-                      <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge>
+                      <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge><span *ngIf="isClosedHospitalRow(item)" data-badge="hosp-closed" class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700" title="หน่วยบริการยกเลิก/ปิดบริการ — บันทึกผลงานใหม่ไม่ได้"><i class="fas fa-ban mr-1"></i>ยกเลิก</span>
                       <span *ngIf="item.distname" class="text-gray-400">| {{ item.distname }}</span>
                     </p>
                   </div>
@@ -1261,7 +1261,7 @@
                     <span class="break-words">{{ item.hosname || '-' }}</span>
                     <span *ngIf="item.hostype" class="px-1.5 py-0.5 bg-cyan-50 text-cyan-700 border border-cyan-200 rounded text-[10px] font-bold whitespace-nowrap shrink-0"
                           [title]="item.hostypename">{{ getHosTypeAbbr(item.hostype) }}</span>
-                    <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge>
+                    <app-zone-badge [hospcode]="item.hospcode"></app-zone-badge><span *ngIf="isClosedHospitalRow(item)" data-badge="hosp-closed" class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700" title="หน่วยบริการยกเลิก/ปิดบริการ — บันทึกผลงานใหม่ไม่ได้"><i class="fas fa-ban mr-1"></i>ยกเลิก</span>
                   </div>
                   <div *ngIf="item.distname" class="text-[10px] text-gray-500 mt-0.5 flex items-center gap-1">
                     <i class="fas fa-map-marker-alt text-gray-400 text-[9px]"></i>{{ item.distname }}

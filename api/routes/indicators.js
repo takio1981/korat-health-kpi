@@ -6,7 +6,7 @@ const db = require('../db');
 const kpiRollup = require('../kpi-rollup');
 const { normalizeTargetMonthly } = require('../kpi-target');
 const { normalizeQuarterMode, isQuarterEntryMonth } = require('../kpi-formula');
-const { ROLE_ADMIN_ALL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, foreignWriteHospcodes, getDistrictId, getPermsForUser, hasPageAccess, requireAction, canAccessHospcode, hospcodesOutOfWriteScope, deptIdsOf } = require('../core/access');
+const { ROLE_ADMIN_ALL, ROLE_SCOPE_DISTRICT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_OWN_DEPT, foreignWriteHospcodes, getDistrictId, getPermsForUser, hasPageAccess, requireAction, canAccessHospcode, hospcodesOutOfWriteScope, deptIdsOf, closedHospcodes, HOSPITAL_CLOSED_CODE, hospitalClosedMessage } = require('../core/access');
 const { getDataEntryLockState, DATA_ENTRY_LOCKED_MESSAGE } = require('../services/data-entry-lock');
 const { ROLLED_SUB_MESSAGE, activeSubTree, getHierarchyMaxLevels, loadSubAggregates, rolledSubIds, subLevelIn } = require('../services/hierarchy');
 const { _actorLabel, normTargetCondition, normalizeEvalMode, normalizeOffTypes } = require('../services/indicator-fields');
@@ -944,6 +944,8 @@ apiRouter.post('/hierarchy-results/save', authenticateToken, async (req, res) =>
     try {
         if (foreignWriteHospcodes(user, [hospcode]).length > 0) return res.status(403).json({ success: false, code: 'FOREIGN_HOSPCODE', message: 'บันทึกได้เฉพาะหน่วยบริการของตัวเอง' });
         if (!(await canAccessHospcode(user, hospcode))) return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์บันทึกข้อมูลหน่วยบริการนี้' });
+        const closedHier = await closedHospcodes([hospcode]);
+        if (closedHier.length > 0) return res.status(403).json({ success: false, code: HOSPITAL_CLOSED_CODE, message: hospitalClosedMessage(closedHier) });
         if (!ROLE_ADMIN_ALL.includes(user.role) && await getDataEntryLockState()) {
             return res.status(403).json({ success: false, message: 'ระบบปิดการคีย์ข้อมูลชั่วคราว' });
         }
@@ -1106,6 +1108,8 @@ apiRouter.post('/sub-results/upsert', authenticateToken, async (req, res) => {
         if ((await hospcodesOutOfWriteScope(req.user, [hospcode])).length > 0) {
             return res.status(403).json({ success: false, code: 'OUT_OF_SCOPE_HOSPCODE', message: 'ไม่มีสิทธิ์บันทึกข้อมูลหน่วยบริการนี้' });
         }
+        const closedSub = await closedHospcodes([hospcode]);
+        if (closedSub.length > 0) return res.status(403).json({ success: false, code: HOSPITAL_CLOSED_CODE, message: hospitalClosedMessage(closedSub) });
         if (!ROLE_ADMIN_ALL.includes(req.user.role) && await getDataEntryLockState()) {
             return res.status(403).json({ success: false, code: 'DATA_ENTRY_LOCKED', message: DATA_ENTRY_LOCKED_MESSAGE });
         }
