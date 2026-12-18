@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { UserManagementComponent, permSaveErrorText, userEditPermOn } from './user-management';
 import Swal from 'sweetalert2';
+import { AuthService } from '../services/auth';
 import { testProviders } from '../testing/test-providers';
 
 describe('UserManagementComponent', () => {
@@ -28,6 +29,25 @@ describe('UserManagementComponent', () => {
   ];
 
   const EMPTY_STATS = { success: true, summary: { total: 0, active: 0, pending: 0, rejected: 0, disabled: 0, approved: 0 }, byRole: [], byDistrict: [], byHospital: [], byDept: [] };
+
+  // 18 ธ.ค. 2569: ตัวเลขบนปุ่ม 3 หัวข้อ = ชุดเดียวกับป้ายเมนูข้าง (ดึงใหม่ทุก 1 นาที) และปุ่มอัปเดตป้ายเมนูข้างกลับ
+  it('ตัวเลขบนปุ่มกลุ่มงานเพิ่มเติม/คำขอเปลี่ยนสิทธิ์/คำขอเปลี่ยนกลุ่มงาน อัปเดตตามจำนวนกลาง และส่งกลับเมื่อโหลดรายการ', () => {
+    const auth = TestBed.inject(AuthService);
+    fixture.detectChanges();
+    http.match(() => true).forEach(r => r.flush(r.request.url.endsWith('/users/stats') ? EMPTY_STATS : { success: true, data: [] }));
+    component.isSuperAdmin = true; component.isAdmin = true; component.isCentralAdmin = true;
+    auth.setPendingRequests({ dept_add: 2, role_change: 1, dept_change: 3 });
+    rerender();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#dept-requests-badge')?.textContent?.trim()).toBe('2');
+    expect(el.querySelector('#role-requests-badge')?.textContent?.trim()).toBe('1');
+    expect(el.querySelector('#dept-change-badge')?.textContent?.trim()).toBe('3');
+    let total = -1; auth.pendingUsers$.subscribe(n => total = n);
+    component.onRolePending(0);          // หน้าต่างคำขอโหลดใหม่หลังอนุมัติ → ป้ายเมนูข้างลดทันที
+    expect(total).toBe(5);
+    rerender();
+    expect(el.querySelector('#role-requests-badge')).toBeNull();
+  });
 
   // 17 ธ.ค. 2569: บันทึกสิทธิ์สำเร็จ = ปิดหน้าต่าง, ไม่สำเร็จ = แจ้งสาเหตุ + ไอคอนสิทธิ์ในตารางรายชื่อ
   describe('สิทธิ์การแก้ไขรายบุคคล', () => {

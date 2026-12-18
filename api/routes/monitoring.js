@@ -11,6 +11,9 @@ const { authenticateToken, isAnyAdmin, isSuperAdmin } = require('../core/auth');
 const { captureError } = require('../core/errors');
 const { onlineUsersScope } = require('../services/online-users');
 const { parseUserDateFilter, userDateClause, waitStats } = require('../services/user-dates');
+const userDepts = require('../services/user-departments');
+const roleRequests = require('../services/user-role-requests');
+const deptChange = require('../services/user-dept-change');
 
 // --- Log Management ---
 apiRouter.get('/logs/backup', authenticateToken, isSuperAdmin, async (req, res) => {
@@ -250,6 +253,8 @@ apiRouter.get('/users/stats', authenticateToken, isAnyAdmin, async (req, res) =>
 });
 
 // GET /users/pending-count — จำนวน user ที่ลงทะเบียนใหม่และรออนุมัติ (is_approved = 0) ตาม scope ของ admin
+// + คำขอที่ผู้เรียกพิจารณาได้ (18 ธ.ค. 2569 — ป้ายเมนูจัดการผู้ใช้งานรวมเป็นตัวเลขเดียว): requests { dept_add, role_change, dept_change }
+//   นับด้วยฟังก์ชันเดียวกับรายการในหน้าต่างคำขอ (ตัวเลขตรงกับปุ่มในหน้าจัดการผู้ใช้งาน) | count = ผู้ใช้ใหม่ (เดิม), total = รวม
 apiRouter.get('/users/pending-count', authenticateToken, isAnyAdmin, async (req, res) => {
     const user = req.user;
     try {
@@ -272,7 +277,12 @@ apiRouter.get('/users/pending-count', authenticateToken, isAnyAdmin, async (req,
             `SELECT COUNT(*) AS cnt FROM users u LEFT JOIN chospital h ON u.hospcode = h.hoscode WHERE ${where}`,
             params
         );
-        res.json({ success: true, count: rows[0].cnt });
+        const n = async (fn) => { try { return (await fn()).length; } catch (e) { return 0; } };
+        const [deptAdd, roleChange, deptChg] = await Promise.all([
+            n(() => userDepts.pendingRequests(user)), n(() => roleRequests.pendingFor(user)), n(() => deptChange.pendingList(user)),
+        ]);
+        const count = Number(rows[0].cnt) || 0;
+        res.json({ success: true, count, requests: { dept_add: deptAdd, role_change: roleChange, dept_change: deptChg }, total: count + deptAdd + roleChange + deptChg });
     } catch (error) {
         res.status(500).json({ success: false, count: 0 });
     }

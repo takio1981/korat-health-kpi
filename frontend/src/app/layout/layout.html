@@ -49,7 +49,7 @@
         <a *ngIf="canAccess('charts')" routerLink="/charts" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-chart-bar text-base mr-3 min-w-[20px]"></i>รายงานสถิติ</a>
         <a *ngIf="canAccess('sop')" routerLink="/sop" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-sitemap text-base mr-3 min-w-[20px]"></i>ผังกระบวนการ SOP</a>
         <a *ngIf="canAccess('notifications')" routerLink="/notifications" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-bell text-base mr-3 min-w-[20px]" [class.bell-shake]="unreadNotifCount > 0"></i>แจ้งเตือน <span *ngIf="unreadNotifCount > 0" class="ml-auto px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold">{{ unreadNotifCount }}</span></a>
-        <a *ngIf="isAnyAdmin && canAccess('users')" routerLink="/users" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-users-cog text-base mr-3 min-w-[20px]"></i>จัดการผู้ใช้งาน <span *ngIf="pendingUsersCount > 0" class="ml-auto px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold" title="ผู้ใช้รออนุมัติ">{{ pendingUsersCount }}</span></a>
+        <a *ngIf="isAnyAdmin && canAccess('users')" routerLink="/users" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-users-cog text-base mr-3 min-w-[20px]"></i>จัดการผู้ใช้งาน <span *ngIf="pendingUsersCount > 0" class="ml-auto px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold" data-badge="pending-users" [title]="pendingUsersTitle">{{ pendingUsersCount }}</span></a>
         <a *ngIf="canAccess('kpi-manage')" routerLink="/kpi-manage" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-tasks text-base mr-3 min-w-[20px]"></i>จัดการตัวชี้วัด</a>
         <a *ngIf="canAccess('audit-logs')" routerLink="/audit-logs" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-history text-base mr-3 min-w-[20px]"></i>ประวัติการใช้งาน</a>
         <a *ngIf="canAccess('online-users')" routerLink="/online-users" (click)="closeSidebar()" class="flex items-center px-4 py-2.5 text-green-800 hover:bg-green-100/70 rounded-xl"><i class="fas fa-satellite-dish text-base mr-3 min-w-[20px]"></i>ผู้ใช้งานออนไลน์</a>
@@ -152,9 +152,9 @@
           <i class="fas fa-users-cog text-lg min-w-[24px]" [ngClass]="isSidebarCollapsed ? 'text-center' : 'mr-3'"></i>
           <span *ngIf="!isSidebarCollapsed" class="truncate flex justify-between items-center w-full">
             จัดการผู้ใช้งาน
-            <span *ngIf="pendingUsersCount > 0" class="px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold animate-pulse" title="ผู้ใช้ลงทะเบียนใหม่ รออนุมัติ">{{ pendingUsersCount }}</span>
+            <span *ngIf="pendingUsersCount > 0" class="px-1.5 py-0.5 bg-red-500 text-white rounded-full text-[10px] font-bold animate-pulse" data-badge="pending-users" [title]="pendingUsersTitle">{{ pendingUsersCount }}</span>
           </span>
-          <span *ngIf="isSidebarCollapsed && pendingUsersCount > 0"
+          <span *ngIf="isSidebarCollapsed && pendingUsersCount > 0" data-badge="pending-users" [title]="pendingUsersTitle"
                 class="absolute top-0.5 right-0.5 flex h-4 min-w-[16px] px-0.5 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
             {{ pendingUsersCount }}
           </span>

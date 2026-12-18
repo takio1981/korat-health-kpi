@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, ChangeDetectorRef, ViewChild } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef, ViewChild, DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -51,6 +52,7 @@ export class UserManagementComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
 
   users: any[] = [];
   filteredUsers: any[] = [];
@@ -153,7 +155,7 @@ export class UserManagementComponent implements OnInit {
   /** กลุ่มงานเพิ่มเติมของผู้ใช้ (22 พ.ย. 2569): กำหนด/อนุมัติได้เฉพาะ super_admin (ทุกกลุ่มงาน) และ admin_ssj (กลุ่มงานของตนเอง) — backend ตรวจซ้ำ */
   isCentralAdmin = false;
   deptPending = 0;
-  onDeptPending(n: number) { this.deptPending = n; this.cdr.detectChanges(); }
+  onDeptPending(n: number) { this.deptPending = n; this.authService.setPendingRequests({ dept_add: n }); this.cdr.detectChanges(); }
   readonly canHaveExtraDepts = canHaveExtraDepts;
   @ViewChild('deptAdmin') deptAdmin?: UserDeptAdminComponent;
   /** คำขอเปลี่ยนสิทธิ์ (23 พ.ย. 2569): ผู้ดูแลทุกระดับพิจารณาตามขอบเขต, ผู้ดูแลระดับพื้นที่ยื่นแทนได้ — backend ตรวจซ้ำ */
@@ -162,10 +164,10 @@ export class UserManagementComponent implements OnInit {
   /** คำขอเปลี่ยนกลุ่มงาน (3 ธ.ค. 2569): พิจารณาได้เฉพาะ super_admin — backend ตรวจซ้ำ */
   @ViewChild('deptChangeAdmin') deptChangeAdmin?: DeptChangeAdminComponent;
   deptChangePending = 0;
-  onDeptChangePending(n: number) { this.deptChangePending = n; this.cdr.detectChanges(); }
+  onDeptChangePending(n: number) { this.deptChangePending = n; this.authService.setPendingRequests({ dept_change: n }); this.cdr.detectChanges(); }
   canFileRoleRequest = false;
   readonly roleRequestLabel = roleRequestLabel;
-  onRolePending(n: number) { this.rolePending = n; this.cdr.detectChanges(); }
+  onRolePending(n: number) { this.rolePending = n; this.authService.setPendingRequests({ role_change: n }); this.cdr.detectChanges(); }
   /** ยื่นคำขอแทนได้: ผู้ดูแลระดับพื้นที่ กับผู้ใช้คนอื่นที่ไม่ใช่ super_admin และยังไม่มีคำขอรออนุมัติ */
   canFileRoleFor(u: any): boolean {
     return this.canFileRoleRequest && !!u && u.role !== 'super_admin' && Number(u.id) !== Number(this.loggedInUser?.id) && !u.pending_role_request;
@@ -192,6 +194,12 @@ export class UserManagementComponent implements OnInit {
     this.canFileRoleRequest = ROLE_ON_BEHALF.includes(role);
     if (this.isAdmin) setTimeout(() => this.roleReqAdmin?.load());
     if (this.isSuperAdmin) setTimeout(() => this.deptChangeAdmin?.load());
+    // ตัวเลขบนปุ่ม 3 หัวข้ออัปเดตตามป้ายเมนูข้าง ซึ่งดึงใหม่ทุก 1 นาที (18 ธ.ค. 2569) — นับด้วยฟังก์ชันเดียวกับรายการในหน้าต่างคำขอ
+    this.authService.pendingUsersBreakdown$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(b => {
+      if (b.dept_add === this.deptPending && b.role_change === this.rolePending && b.dept_change === this.deptChangePending) return;
+      this.deptPending = b.dept_add; this.rolePending = b.role_change; this.deptChangePending = b.dept_change;
+      this.cdr.detectChanges();
+    });
     this.loadDepartments();
     this.loadHospitals();
     this.loadDistricts();

@@ -4,6 +4,7 @@ import { Observable, BehaviorSubject } from 'rxjs';
 import { tap, timeout, shareReplay, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { PendingUsersBreakdown, EMPTY_PENDING_USERS, pendingBreakdownFrom, pendingTotal } from '../shared/pending-users';
 
 @Injectable({
   providedIn: 'root'
@@ -22,8 +23,15 @@ export class AuthService {
   pendingStats$ = this._pendingStats$.asObservable();
 
   // Shared realtime — จำนวน user รออนุมัติ (badge เมนูจัดการผู้ใช้งาน)
+  // 18 ธ.ค. 2569: = ผู้ใช้ใหม่ + คำขอกลุ่มงานเพิ่มเติม/เปลี่ยนสิทธิ์/เปลี่ยนกลุ่มงาน (รวมเป็นตัวเลขเดียว) — แยกหัวข้อดูที่ pendingUsersBreakdown$
   private _pendingUsers$ = new BehaviorSubject<number>(0);
   pendingUsers$ = this._pendingUsers$.asObservable();
+  private _pendingUsersBreakdown$ = new BehaviorSubject<PendingUsersBreakdown>({ ...EMPTY_PENDING_USERS });
+  pendingUsersBreakdown$ = this._pendingUsersBreakdown$.asObservable();
+  private emitPendingUsers(b: PendingUsersBreakdown) {
+    this._pendingUsersBreakdown$.next(b);
+    this._pendingUsers$.next(pendingTotal(b));
+  }
 
   // Focus mode — เมื่อผู้ใช้อยู่ในโหมดที่ต้องการพื้นที่เต็ม (edit/delete KPI)
   // Layout จะปิด sidebar ซ่อนจนกว่าจะออกจากโหมด
@@ -1166,12 +1174,15 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
   refreshPendingUsers() {
     // role ที่ถูกปิดสิทธิ์หน้า "จัดการผู้ใช้งาน" (ตั้งที่ /role-page-access) ไม่ต้องเรียก API — backend ตอบ 403
     // ทุกหน้า (layout เรียกตอนโหลดทุกครั้ง) และเมนูนั้นถูกซ่อนอยู่แล้ว badge จึงไม่มีความหมาย
-    if (!this.canAccessPage('users')) { this._pendingUsers$.next(0); return; }
+    if (!this.canAccessPage('users')) { this.emitPendingUsers({ ...EMPTY_PENDING_USERS }); return; }
     this.getPendingUsersCount().subscribe({
-      next: (res: any) => { if (res.success) this._pendingUsers$.next(res.count || 0); }
+      next: (res: any) => { if (res.success) this.emitPendingUsers(pendingBreakdownFrom(res)); }
     });
   }
-  setPendingUsers(n: number) { this._pendingUsers$.next(n); }
+  /** จำนวนผู้ใช้ใหม่รออนุมัติ (หน้าจัดการผู้ใช้งานหลังโหลดรายชื่อ) — คงจำนวนคำขอเดิม */
+  setPendingUsers(n: number) { this.emitPendingUsers({ ...this._pendingUsersBreakdown$.value, users: Math.max(0, Number(n) || 0) }); }
+  /** จำนวนคำขอรายหัวข้อ (ปุ่มในหน้าจัดการผู้ใช้งานหลังโหลด/อนุมัติ) — ให้ป้ายเมนูข้างตรงกันทันที */
+  setPendingRequests(part: Partial<PendingUsersBreakdown>) { this.emitPendingUsers({ ...this._pendingUsersBreakdown$.value, ...part }); }
 
   getRejectionComments(indicatorId: number, yearBh: string, hospcode: string): Observable<any> {
     const token = localStorage.getItem('kpi_token');

@@ -16,6 +16,7 @@ import { ROLE_MULTI_DEPT } from '../shared/my-departments';
 import { MyDeptHubComponent } from '../shared/my-dept-hub';
 import { MyRoleRequestComponent } from '../shared/my-role-request';
 import { MascotService } from '../shared/mascot/mascot.service';
+import { pendingUsersTitle, PENDING_USERS_POLL_MS } from '../shared/pending-users';
 
 @Component({
   selector: 'app-layout',
@@ -69,7 +70,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   systemVersion: string = 'v1.0.0';
   pendingKpiCount: number = 0;
   pendingStats: any = { deptCount: 0, hosCount: 0, indicatorCount: 0 };
-  pendingUsersCount: number = 0;   // user รออนุมัติ (badge เมนูจัดการผู้ใช้งาน)
+  pendingUsersCount: number = 0;   // ผู้ใช้ใหม่ + คำขอ 3 หัวข้อที่รอพิจารณา (badge เมนูจัดการผู้ใช้งาน — 18 ธ.ค. 2569)
+  pendingUsersTitle = '';
+  private pendingUsersTimer: any = null;
 
   maintenanceMode: boolean = false;
   maintenanceMessage: string = '';
@@ -94,6 +97,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.authService.stopTokenExpiryWatcher();
+    if (this.pendingUsersTimer) { clearInterval(this.pendingUsersTimer); this.pendingUsersTimer = null; }
   }
 
   // ใช้ใน sidebar *ngIf — เมนูไหนแสดง/กดเข้าได้ ควบคุมได้จากหน้า "สิทธิ์การเข้าถึงหน้า" (super_admin)
@@ -143,6 +147,17 @@ export class LayoutComponent implements OnInit, OnDestroy {
       this.pendingUsersCount = count;
       this.cdr.detectChanges();
     });
+    this.authService.pendingUsersBreakdown$.subscribe(b => {
+      this.pendingUsersTitle = pendingUsersTitle(b);
+      this.cdr.detectChanges();
+    });
+    // ดึงจำนวนใหม่เป็นระยะ (ข้ามเมื่อแท็บถูกซ่อน) — คำขอใหม่ขึ้นที่เมนูโดยไม่ต้องโหลดหน้าใหม่
+    if (this.isAnyAdmin) {
+      this.pendingUsersTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (this.authService.isLoggedIn()) this.authService.refreshPendingUsers();
+      }, PENDING_USERS_POLL_MS);
+    }
 
     // Subscribe focus mode → ปิด desktop sidebar อัตโนมัติเมื่อผู้ใช้ต้องการพื้นที่เต็ม (edit/delete KPI)
     // แตะแค่ isSidebarOpen/isSidebarCollapsed (desktop) เท่านั้น — ไม่แตะ isMobileMenuOpen เด็ดขาด
