@@ -10,6 +10,7 @@ const { cascadeSubResultsStatus } = require('../services/hierarchy');
 const { getPermsForUser, invalidateUserPermCache, requireAction, indicatorsOutsideOwnDept, OUTSIDE_DEPT_MESSAGE, hospcodesOutOfWriteScope,
     ROLE_SCOPE_OWN_DEPT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_DISTRICT, getDistrictId, deptIdsOf } = require('../core/access');
 const { currentFiscalYear } = require('../core/fiscal-year');
+const { loadDataEntryLock } = require('../services/data-entry-lock');
 const { scheduleSummaryRefresh } = require('../services/summary');
 const { reviewItemWhere, reviewStatusConflicts, FISCAL_ORD_SQL, MONTH_TH, monthNum, fiscalOrd, monthsThrough } = require('../services/review-status');
 
@@ -188,48 +189,8 @@ apiRouter.post('/unlock-kpi-all', authenticateToken, isSuperAdmin, async (req, r
 // ดึงสถานะล็อคการคีย์ข้อมูล
 apiRouter.get('/data-entry-lock', authenticateToken, async (req, res) => {
     try {
-        const keys = ['data_entry_locked', 'data_entry_lock_start', 'data_entry_lock_end', 'data_entry_lock_days', 'target_edit_locked'];
-        const [rows] = await db.query('SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (?)', [keys]);
-        const settings = {};
-        for (const r of rows) settings[r.setting_key] = r.setting_value;
-
-        const manualLock = settings.data_entry_locked === 'true';
-        const startDate = settings.data_entry_lock_start || '';
-        const endDate = settings.data_entry_lock_end || '';
-        const lockDays = parseInt(settings.data_entry_lock_days) || 0;
-
-        const today = new Date().toISOString().split('T')[0];
-
-        // คำนวณวันสิ้นสุดจากจำนวนวัน (ถ้ามี startDate + lockDays > 0)
-        let effectiveEnd = endDate;
-        if (startDate && lockDays > 0) {
-            const d = new Date(startDate);
-            d.setDate(d.getDate() + lockDays);
-            effectiveEnd = d.toISOString().split('T')[0];
-        }
-
-        // !! บังคับเป็น boolean — เดิมถ้าไม่ได้ตั้ง startDate นิพจน์ && คืนค่า '' (string ว่าง) ทำให้ API ส่ง is_locked: ''
-        // แทน false → หน้าบันทึกผลงานของ user ทั่วไปเกิด NG0100 (ค่าเปลี่ยนจาก false เป็น '' ระหว่าง change detection)
-        const inDateRange = !!(startDate && effectiveEnd && today >= startDate && today <= effectiveEnd);
-        const isLocked = manualLock || inDateRange;
-
-        let lockReason = '';
-        if (manualLock) lockReason = 'ล็อคโดย Admin';
-        else if (inDateRange) lockReason = `ล็อคตามช่วงวันที่ ${startDate} - ${effectiveEnd}`;
-
-        res.json({
-            success: true,
-            data: {
-                data_entry_locked: manualLock,
-                data_entry_lock_start: startDate,
-                data_entry_lock_end: endDate,
-                data_entry_lock_days: lockDays,
-                effective_end: effectiveEnd,
-                is_locked: isLocked,
-                lock_reason: lockReason,
-                target_edit_locked: settings.target_edit_locked === 'true'
-            }
-        });
+        // วันที่ตามเวลาไทย — ตัวเดียวกับด่านบันทึก (getDataEntryLockState) เดิมคำนวณเองด้วยวันที่ UTC (แก้ 20 ธ.ค. 2569)
+        res.json({ success: true, data: await loadDataEntryLock() });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

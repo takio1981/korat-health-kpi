@@ -5,6 +5,13 @@ export interface ChangelogEntry { version: string; date: string; changes: Change
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2569.12.20',
+    date: '20 ธันวาคม 2569',
+    changes: [
+      { type: 'fix', text: 'บันทึกผลงานตัวชี้วัด — ช่วงวันที่ปิดการคีย์ข้อมูล: การซ่อน/แสดงปุ่ม "เพิ่ม" และ "แก้ไข" นับวันที่ตามเวลาไทยเหมือนตอนบันทึกจริง (เดิมช่วง 00:00–07:00 น. ของวันแรกปุ่มยังแสดงแต่บันทึกไม่ได้ และหลังวันสุดท้ายปุ่มยังถูกซ่อนแม้บันทึกได้แล้ว)' },
+    ],
+  },
+  {
     version: '2569.12.18',
     date: '18 ธันวาคม 2569',
     changes: [

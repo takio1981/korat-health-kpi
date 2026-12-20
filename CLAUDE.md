@@ -1531,7 +1531,7 @@ CSS: `dashboard.css` — ใช้ `position: sticky; z-index: 20;` สำหร
     → ค่าที่แก้ในแถวหน่วยบริการอื่นของ user_cup ลงหน่วยบริการตัวเอง) | frontend: `isForeignRow()`/`isRowLocked()` ใน dashboard (แถวหน่วยบริการอื่น = แก้ไม่ได้, Excel ข้าม `EditPerms.rowLocked`)
     — **endpoint ใหม่ที่บันทึกผลงานต้องเรียก `foreignWriteHospcodes()` ด้วย**
   - **ผู้ดูแลระดับพื้นที่ + ปิดการคีย์ (22 พ.ย. 2569):** `hospcodesOutOfWriteScope(user, hospcodes)` (core/access.js — admin_hos/admin_sso = หน่วยบริการตัวเอง, admin_cup = อำเภอตัวเอง, ผู้ใช้ทั่วไป = foreignWriteHospcodes) → 403 `OUT_OF_SCOPE_HOSPCODE`
-    และ `getDataEntryLockState()` (ย้ายไป services/data-entry-lock.js, เทียบวันที่เวลาไทย) → 403 `DATA_ENTRY_LOCKED` สำหรับ role นอก ROLE_ADMIN_ALL ที่ `/update-kpi` ทุกโหมด, `/sub-results/upsert`, `POST /dynamic-data/:table`
+    และ `getDataEntryLockState()` (ย้ายไป services/data-entry-lock.js, เทียบวันที่เวลาไทย — GET /data-entry-lock ที่หน้าจอใช้ซ่อนปุ่มใช้ `loadDataEntryLock()` ตัวเดียวกัน 20 ธ.ค. 2569; ห้ามคำนวณวันที่ปิดการคีย์แยกเอง) → 403 `DATA_ENTRY_LOCKED` สำหรับ role นอก ROLE_ADMIN_ALL ที่ `/update-kpi` ทุกโหมด, `/sub-results/upsert`, `POST /dynamic-data/:table`
     (เดิม `/update-kpi` ไม่ตรวจทั้งคู่: เรียก API ตรงบันทึกได้แม้ปิดการคีย์ และ admin_hos เขียนหน่วยบริการอื่นได้) | `canAccessHospcode()` ย้ายไป core/access.js
     — `preserve_status` รับเฉพาะ `'Resubmit'` ของคู่ที่ถูกส่งคืน (Rejected/Resubmit) อยู่จริง (เดิมส่ง 'Approved' มาเองได้)
   - **อนุมัติรายเดือน (22 พ.ย. 2569 — ผู้ใช้เลือก; เดิมอนุมัติ = ล็อคทั้งปี หน่วยบริการบันทึกเดือนถัดไปไม่ได้):** 1 แถว kpi_results = 1 เดือน มี status/is_locked เอง — ไม่มีตารางใหม่
