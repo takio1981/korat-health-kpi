@@ -9,6 +9,7 @@
  */
 const db = require('../db');
 const { FISCAL_ORD_SQL, fiscalOrd, MONTH_TH } = require('./review-status');
+const { eventSetSql } = require('./result-stamps');
 
 const blankSql = (a) => `TRIM(COALESCE(${a}.actual_value, '')) = ''`;
 const filledSql = (a) => `TRIM(COALESCE(${a}.actual_value, '')) <> ''`;
@@ -90,7 +91,7 @@ async function summarizeLockedFuture(yearBh, pairs) {
 }
 
 /** ปลดล็อคจริง (ธุรกรรมเดียว) — คำนวณรายการใหม่ภายในธุรกรรม ไม่รับรายการจาก client → { pairs, months, indicator_years } */
-async function unlockFutureMonths(yearBh) {
+async function unlockFutureMonths(yearBh, userId = null) {
     const y = String(yearBh);
     const conn = await db.getConnection();
     try {
@@ -108,22 +109,22 @@ async function unlockFutureMonths(yearBh) {
             for (let i = 0; i < g.hospcodes.length; i += 500) {
                 const hcs = g.hospcodes.slice(i, i + 500);
                 const [u] = await conn.query(
-                    `UPDATE kpi_results SET is_locked = 0, status = 'Pending'
+                    `UPDATE kpi_results SET is_locked = 0, status = 'Pending', ${eventSetSql('unlocked')}
                      WHERE indicator_id = ? AND year_bh = ? AND hospcode IN (?) AND month_bh IN (?)
                        AND is_locked = 1 AND COALESCE(status, '') <> 'Appeal' AND ${blankSql('kpi_results')}`,
-                    [g.indicator_id, y, hcs, g.months]);
+                    [userId, g.indicator_id, y, hcs, g.months]);
                 monthsUnlocked += u.affectedRows;
                 // ข้อย่อย/กิจกรรมของเดือนเดียวกัน (ว่างอยู่แล้ว — เดือนที่ระดับล่างมีผลงานไม่อยู่ในชุดนี้)
                 await conn.query(
                     `UPDATE kpi_sub_results sr JOIN kpi_sub_indicators si ON si.id = sr.sub_indicator_id
-                     SET sr.is_locked = 0, sr.status = 'Pending'
+                     SET sr.is_locked = 0, sr.status = 'Pending', ${eventSetSql('unlocked', 'sr')}
                      WHERE si.indicator_id = ? AND sr.year_bh = ? AND sr.hospcode IN (?) AND sr.month_bh IN (?) AND sr.is_locked = 1 AND ${blankSql('sr')}`,
-                    [g.indicator_id, y, hcs, g.months]);
+                    [userId, g.indicator_id, y, hcs, g.months]);
                 await conn.query(
                     `UPDATE kpi_activity_results ar JOIN kpi_sub_activities a ON a.id = ar.activity_id JOIN kpi_sub_indicators si ON si.id = a.sub_indicator_id
-                     SET ar.is_locked = 0, ar.status = 'Pending'
+                     SET ar.is_locked = 0, ar.status = 'Pending', ${eventSetSql('unlocked', 'ar')}
                      WHERE si.indicator_id = ? AND ar.year_bh = ? AND ar.hospcode IN (?) AND ar.month_bh IN (?) AND ar.is_locked = 1 AND ${blankSql('ar')}`,
-                    [g.indicator_id, y, hcs, g.months]);
+                    [userId, g.indicator_id, y, hcs, g.months]);
             }
         }
         await conn.commit();

@@ -7,6 +7,7 @@ const { apiRouter } = require('../core/router');
 const { authenticateToken, isAdmin } = require('../core/auth');
 const { indicatorsOutsideOwnDept, OUTSIDE_DEPT_MESSAGE, ROLE_SCOPE_ALL_HOSPCODE_OWN_DEPT, hospcodesOutOfWriteScope, deptIdsOf } = require('../core/access');
 const { cascadeSubResultsStatus } = require('../services/hierarchy');
+const { eventSetSql } = require('../services/result-stamps');
 const { reviewStatusConflicts, reviewItemWhere, monthList, LOCKED_SQL } = require('../services/review-status');
 const { scheduleSummaryRefresh } = require('../services/summary');
 const { notificationVisibility, notificationReadExpr, markNotificationsRead } = require('../services/notification-scope');
@@ -56,11 +57,11 @@ apiRouter.post('/reject-kpi', authenticateToken, isAdmin, async (req, res) => {
 
             // Update status to Rejected and unlock — ผู้ดูแลทั่วไปไม่แตะเดือนที่อนุมัติแล้ว (ตรวจขัดแย้งด้านบน), super_admin ส่งคืนเดือนที่อนุมัติได้ (= ปลดล็อค)
             await connection.query(
-                `UPDATE kpi_results SET status = 'Rejected', is_locked = 0 WHERE ${whereClause}` + (isSa ? '' : ` AND NOT ${LOCKED_SQL}`),
-                params
+                `UPDATE kpi_results SET status = 'Rejected', is_locked = 0, ${eventSetSql('rejected')} WHERE ${whereClause}` + (isSa ? '' : ` AND NOT ${LOCKED_SQL}`),
+                [user.userId, ...params]
             );
             // Cascade ไปตัวชี้วัดย่อย (ถ้ามี) — เดือนเดียวกัน
-            await cascadeSubResultsStatus(connection, indicator_id, year_bh, cascadeHospcode, 'Rejected', 0, { months: rejMonths, unlockedOnly: !isSa });
+            await cascadeSubResultsStatus(connection, indicator_id, year_bh, cascadeHospcode, 'Rejected', 0, { months: rejMonths, unlockedOnly: !isSa, stamp: { kind: 'rejected', by: user.userId } });
 
             // Save rejection comment with reject_months
             const targetHospcode = hospcode || user.hospcode;

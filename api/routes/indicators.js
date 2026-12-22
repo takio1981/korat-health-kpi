@@ -25,6 +25,7 @@ const { khdLimiter } = require('../core/security');
 const { normYear, upsertIndicatorYear, ensureIndicatorInYear, removeIndicatorsFromYear, copyYear, yearsOfIndicators, syncIndicatorYears } = require('../services/indicator-fy');
 const { normalizeValueFormat, parseValueFormat } = require('../kpi-value-format');
 const { checkValueFormatInput, valueFormatError, loadValueFormats } = require('../services/value-format');
+const { UPSERT_RECORDED_SQL, recordedPair, dbNow } = require('../services/result-stamps');
 
 // --- CRUD Main Yut (ยุทธศาสตร์) ---
 apiRouter.get('/main-yut', authenticateToken, async (req, res) => {
@@ -1002,6 +1003,7 @@ apiRouter.post('/hierarchy-results/save', authenticateToken, async (req, res) =>
         const quarterIndIds = new Set(qInd.map(r => Number(r.id)));
         const subFmt = await loadValueFormats(conn, subIds, 'kpi_sub_indicators');
         const actFmt = await loadValueFormats(conn, actIds, 'kpi_sub_activities');
+        const saveNow = await dbNow(conn);   // เวลาบันทึก (เปลี่ยนเฉพาะช่องที่ผลงานเปลี่ยน — services/result-stamps.js)
 
         const upsert = async (table, idCol, id, it, valueType, indicatorId) => {
             let actual = norm(it.actual_value);
@@ -1027,10 +1029,10 @@ apiRouter.post('/hierarchy-results/save', authenticateToken, async (req, res) =>
             const finalActual = perms.can_edit_actual ? actual : (old.actual_value ?? null);
             const finalTarget = (hasTarget && perms.can_edit_target) ? target : (old.target_value ?? null);
             await conn.query(
-                `INSERT INTO ${table} (${idCol}, year_bh, hospcode, month_bh, target_value, actual_value, status, user_id)
-                 VALUES (?,?,?,?,?,?, 'Pending', ?)
-                 ON DUPLICATE KEY UPDATE target_value = VALUES(target_value), actual_value = VALUES(actual_value), user_id = VALUES(user_id)`,
-                [id, year_bh, hospcode, Number(it.month_bh), finalTarget, finalActual, user.userId]);
+                `INSERT INTO ${table} (${idCol}, year_bh, hospcode, month_bh, target_value, actual_value, status, user_id, recorded_at, recorded_by)
+                 VALUES (?,?,?,?,?,?, 'Pending', ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE ${UPSERT_RECORDED_SQL}, target_value = VALUES(target_value), actual_value = VALUES(actual_value), user_id = VALUES(user_id)`,
+                [id, year_bh, hospcode, Number(it.month_bh), finalTarget, finalActual, user.userId, ...recordedPair(finalActual, user.userId, saveNow)]);
         };
         for (const it of subItems) await upsert('kpi_sub_results', 'sub_indicator_id', Number(it.sub_indicator_id), it, 'number', subById.get(Number(it.sub_indicator_id)).indicator_id);
         for (const it of actItems) {
@@ -1151,10 +1153,11 @@ apiRouter.post('/sub-results/upsert', authenticateToken, async (req, res) => {
             }
         }
         await db.query(
-            `INSERT INTO kpi_sub_results (sub_indicator_id, year_bh, hospcode, month_bh, target_value, actual_value, status, user_id)
-             VALUES (?,?,?,?,?,?,?,?)
-             ON DUPLICATE KEY UPDATE target_value=VALUES(target_value), actual_value=VALUES(actual_value), status=VALUES(status), user_id=VALUES(user_id)`,
-            [sub_indicator_id, year_bh, hospcode, month_bh, target_value || null, (actual_value === 0 || actual_value) ? actual_value : null, status || 'Pending', req.user.userId]
+            `INSERT INTO kpi_sub_results (sub_indicator_id, year_bh, hospcode, month_bh, target_value, actual_value, status, user_id, recorded_at, recorded_by)
+             VALUES (?,?,?,?,?,?,?,?,?,?)
+             ON DUPLICATE KEY UPDATE ${UPSERT_RECORDED_SQL}, target_value=VALUES(target_value), actual_value=VALUES(actual_value), status=VALUES(status), user_id=VALUES(user_id)`,
+            [sub_indicator_id, year_bh, hospcode, month_bh, target_value || null, (actual_value === 0 || actual_value) ? actual_value : null, status || 'Pending', req.user.userId,
+             ...recordedPair((actual_value === 0 || actual_value) ? actual_value : null, req.user.userId, await dbNow(db))]
         );
 
         // === KPI Save Audit (fire-and-forget) ===

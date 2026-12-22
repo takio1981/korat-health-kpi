@@ -1,0 +1,237 @@
+<div id="rec-summary">
+  <!-- ช่วงเวลา -->
+  <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-4 no-print">
+    <div class="flex flex-wrap items-end gap-3">
+      <div>
+        <label class="block text-xs font-bold text-gray-500 mb-1.5">ช่วงเวลา</label>
+        <div class="flex flex-wrap gap-1" role="group" aria-label="ช่วงเวลา">
+          <button *ngFor="let p of periods" type="button" [attr.id]="'rec-period-' + p" (click)="setPeriod(p)"
+                  [ngClass]="state.period === p ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-cyan-50'"
+                  class="px-3 py-2 rounded-xl border text-xs font-bold transition-colors">{{ periodLabels[p] }}</button>
+        </div>
+      </div>
+      <div *ngIf="state.period === 'perf_month'">
+        <label for="rec-month-bh" class="block text-xs font-bold text-gray-500 mb-1.5">เดือนของผลงาน</label>
+        <select id="rec-month-bh" [(ngModel)]="state.monthBh" (ngModelChange)="onPeriodValueChange()"
+                class="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none">
+          <option *ngFor="let m of months" [ngValue]="m.value">{{ m.label }}</option>
+        </select>
+      </div>
+      <div *ngIf="state.period === 'rec_month'">
+        <label for="rec-rec-month" class="block text-xs font-bold text-gray-500 mb-1.5">เดือนที่บันทึก</label>
+        <input id="rec-rec-month" type="month" [(ngModel)]="state.recMonth" (ngModelChange)="onPeriodValueChange()"
+               class="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none">
+      </div>
+      <ng-container *ngIf="state.period === 'rec_date'">
+        <div>
+          <label for="rec-date-from" class="block text-xs font-bold text-gray-500 mb-1.5">ตั้งแต่วันที่</label>
+          <input id="rec-date-from" type="date" [(ngModel)]="state.dateFrom" (ngModelChange)="onPeriodValueChange()"
+                 class="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none">
+        </div>
+        <div>
+          <label for="rec-date-to" class="block text-xs font-bold text-gray-500 mb-1.5">ถึงวันที่</label>
+          <input id="rec-date-to" type="date" [(ngModel)]="state.dateTo" (ngModelChange)="onPeriodValueChange()"
+                 class="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none">
+        </div>
+        <div class="flex gap-1">
+          <button id="btn-rec-today" type="button" (click)="quickDays(1)" class="px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-cyan-50">วันนี้</button>
+          <button id="btn-rec-7days" type="button" (click)="quickDays(7)" class="px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-cyan-50">7 วันล่าสุด</button>
+        </div>
+      </ng-container>
+    </div>
+    <p class="text-[11px] text-gray-500 mt-2">
+      <i class="fas fa-circle-info text-cyan-600 mr-1"></i>
+      <span *ngIf="state.period === 'year' || state.period === 'perf_month'">นับผลงานของปีงบประมาณที่เลือก{{ state.period === 'perf_month' ? ' เฉพาะเดือนนี้' : '' }} — ผลงานข้อย่อย/กิจกรรมนับเป็นการบันทึกของตัวชี้วัดหลัก</span>
+      <span *ngIf="state.period === 'rec_month' || state.period === 'rec_date'">นับรายการของปีงบประมาณที่เลือกที่บันทึก (ค่าผลงานเปลี่ยน) ในช่วงนี้ — "ยังไม่บันทึก" = ไม่มีการบันทึกในช่วงนี้</span>
+    </p>
+  </div>
+
+  <div *ngIf="error" id="rec-error" class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-4 mb-4 text-sm">
+    <i class="fas fa-triangle-exclamation mr-1"></i>{{ error }}
+  </div>
+
+  <div *ngIf="loading" class="text-center py-10 text-cyan-700 text-sm font-bold"><i class="fas fa-spinner fa-spin mr-2"></i>กำลังโหลดข้อมูล...</div>
+
+  <ng-container *ngIf="!loading && data">
+    <!-- การ์ดสรุป -->
+    <div class="text-xs text-gray-500 mb-2" id="rec-period-label">ปีงบประมาณ {{ data.year_bh }} · {{ periodLabel }}</div>
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4" id="rec-cards">
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="pairs">
+        <div class="text-xs text-gray-500">คู่ที่ต้องกรอก</div>
+        <div class="text-2xl font-bold text-gray-800">{{ data.overall.pairs | number }}</div>
+        <div class="text-[11px] text-gray-400">ตัวชี้วัด × หน่วยบริการ</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="recorded">
+        <div class="text-xs text-gray-500">บันทึกแล้ว</div>
+        <div class="text-2xl font-bold" [ngClass]="pctClass(data.overall.recording_pct)">{{ data.overall.recorded_pairs | number }}</div>
+        <div class="text-[11px] text-gray-400">ร้อยละ {{ data.overall.recording_pct ?? '-' }}</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="not-recorded">
+        <div class="text-xs text-gray-500">ยังไม่บันทึก</div>
+        <div class="text-2xl font-bold text-red-700">{{ data.overall.not_recorded_pairs | number }}</div>
+        <div class="text-[11px] text-gray-400">หน่วยบริการยังไม่บันทึก {{ data.overall.not_recorded_hospitals | number }} แห่ง</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="cells">
+        <div class="text-xs text-gray-500">รายการที่บันทึก</div>
+        <div class="text-2xl font-bold text-cyan-700">{{ data.overall.recorded_cells | number }}</div>
+        <div class="text-[11px] text-gray-400">ช่องผลงานรายเดือน</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="status">
+        <div class="text-xs text-gray-500">สถานะตรวจสอบ (ปัจจุบัน)</div>
+        <div class="text-[13px] font-bold mt-1 space-y-0.5">
+          <div class="text-amber-700">รอตรวจ {{ data.overall.pending_cells | number }}</div>
+          <div class="text-emerald-700">อนุมัติ {{ data.overall.approved_cells | number }}</div>
+          <div class="text-red-700">ส่งกลับ {{ data.overall.returned_cells | number }}</div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4" data-card="recorders">
+        <div class="text-xs text-gray-500">ผู้บันทึก</div>
+        <div class="text-2xl font-bold text-indigo-700">{{ data.overall.recorder_count | number }} คน</div>
+        <div class="text-[11px] text-gray-400">ล่าสุด {{ thaiDateTime(data.overall.last_recorded_at) }}</div>
+      </div>
+    </div>
+    <div *ngIf="dateMode" id="rec-events" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 mb-4 text-sm flex flex-wrap gap-4">
+      <span class="text-gray-500">ในช่วงนี้:</span>
+      <span class="text-emerald-700 font-bold" data-ev="approved">อนุมัติ {{ data.overall.approved_events | number }} รายการ</span>
+      <span class="text-red-700 font-bold" data-ev="rejected">ส่งกลับแก้ไข {{ data.overall.rejected_events | number }} รายการ</span>
+      <span class="text-amber-700 font-bold" data-ev="unlocked">ปลดล็อค {{ data.overall.unlocked_events | number }} รายการ</span>
+    </div>
+    <div *ngIf="data.overall.recorders?.length" class="text-xs text-gray-600 mb-4" id="rec-top-recorders">
+      <span class="font-bold text-gray-500 mr-1">ผู้บันทึกมากที่สุด:</span>
+      <span *ngFor="let u of data.overall.recorders; let last = last">{{ u.name }} ({{ u.cells | number }}){{ last ? '' : ', ' }}</span>
+    </div>
+
+    <!-- มุมมอง + ค้นหา -->
+    <div class="flex flex-wrap items-center gap-2 mb-3 no-print">
+      <button id="rec-view-dept" type="button" (click)="setView('dept')"
+              [ngClass]="view === 'dept' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-gray-600 border-gray-200'"
+              class="px-3 py-2 rounded-xl border text-xs font-bold"><i class="fas fa-layer-group mr-1"></i>รายกลุ่มงาน</button>
+      <button id="rec-view-indicator" type="button" (click)="setView('indicator')"
+              [ngClass]="view === 'indicator' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-gray-600 border-gray-200'"
+              class="px-3 py-2 rounded-xl border text-xs font-bold"><i class="fas fa-list-ol mr-1"></i>รายตัวชี้วัด</button>
+      <input id="rec-search" type="search" [(ngModel)]="search" (ngModelChange)="applySearch()"
+             [placeholder]="view === 'dept' ? 'ค้นหาชื่อกลุ่มงาน' : 'ค้นหาชื่อตัวชี้วัด / หมวดหมู่หลัก / กลุ่มงาน'"
+             class="flex-1 min-w-[200px] px-3 py-2 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-cyan-500 outline-none">
+    </div>
+
+    <!-- ตาราง -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-auto card-scroll" style="max-height: calc(100vh - 260px)">
+      <table class="w-full text-sm" id="rec-table">
+        <thead class="bg-cyan-50 text-cyan-900 text-xs sticky top-0 z-20 shadow-md">
+          <tr>
+            <th class="px-3 py-2 text-left min-w-[240px]">{{ view === 'dept' ? 'กลุ่มงาน' : 'ตัวชี้วัด' }}</th>
+            <th class="px-3 py-2 text-center">หน่วยบริการ<br><span class="font-normal">บันทึกแล้ว / ยังไม่บันทึก</span></th>
+            <th class="px-3 py-2 text-center">คู่บันทึกแล้ว<br><span class="font-normal">/ ต้องกรอก (ร้อยละ)</span></th>
+            <th class="px-3 py-2 text-center">รายการ<br>ที่บันทึก</th>
+            <th class="px-3 py-2 text-center">รอตรวจ / อนุมัติ / ส่งกลับ</th>
+            <th *ngIf="dateMode" class="px-3 py-2 text-center">ในช่วง<br><span class="font-normal">อนุมัติ / ส่งกลับ / ปลดล็อค</span></th>
+            <th class="px-3 py-2 text-left min-w-[180px]">ผู้บันทึก</th>
+            <th class="px-3 py-2 text-left">บันทึกล่าสุด</th>
+          </tr>
+        </thead>
+
+        <!-- รายกลุ่มงาน -->
+        <tbody *ngIf="view === 'dept'">
+          <ng-container *ngFor="let d of deptRows; trackBy: trackKey">
+            <tr class="border-t border-gray-100 hover:bg-gray-50" [attr.data-dept]="d.gkey">
+              <td class="px-3 py-2">
+                <button *ngIf="!d.no_pairs" type="button" (click)="toggleDept(d)" class="text-left font-bold text-gray-800 hover:text-cyan-700" [attr.data-act]="'toggle-dept'">
+                  <i class="fas mr-1 text-xs" [ngClass]="isDeptOpen(d) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>{{ d.gname }}
+                </button>
+                <span *ngIf="d.no_pairs" class="font-bold text-gray-500">{{ d.gname }}</span>
+                <div class="text-[11px] text-gray-400">{{ deptIndicatorNote(d) }}<span *ngIf="!d.no_pairs"> · ตัวชี้วัดในรายงาน {{ d.indicator_count }}</span></div>
+              </td>
+              <ng-container *ngIf="!d.no_pairs; else emptyDept">
+                <td class="px-3 py-2 text-center"><span class="text-emerald-700 font-bold">{{ d.recorded_hospitals }}</span> / <span class="text-red-700 font-bold">{{ d.not_recorded_hospitals }}</span></td>
+                <td class="px-3 py-2 text-center">{{ d.recorded_pairs | number }} / {{ d.pairs | number }} <span class="font-bold" [ngClass]="pctClass(d.recording_pct)">({{ d.recording_pct ?? '-' }})</span></td>
+                <td class="px-3 py-2 text-center font-bold text-cyan-700">{{ d.recorded_cells | number }}</td>
+                <td class="px-3 py-2 text-center"><span class="text-amber-700">{{ d.pending_cells }}</span> / <span class="text-emerald-700">{{ d.approved_cells }}</span> / <span class="text-red-700">{{ d.returned_cells }}</span></td>
+                <td *ngIf="dateMode" class="px-3 py-2 text-center"><span class="text-emerald-700">{{ d.approved_events }}</span> / <span class="text-red-700">{{ d.rejected_events }}</span> / <span class="text-amber-700">{{ d.unlocked_events }}</span></td>
+                <td class="px-3 py-2 text-xs"><span class="font-bold">{{ d.recorder_count }} คน</span><div class="text-gray-500"><span *ngFor="let u of d.recorders; let last = last">{{ u.name }} ({{ u.cells }}){{ last ? '' : ', ' }}</span></div></td>
+                <td class="px-3 py-2 text-xs whitespace-nowrap">{{ thaiDateTime(d.last_recorded_at) }}</td>
+              </ng-container>
+              <ng-template #emptyDept>
+                <td [attr.colspan]="dateMode ? 7 : 6" class="px-3 py-2 text-xs text-gray-400 italic">{{ deptEmptyReason(d) }}</td>
+              </ng-template>
+            </tr>
+            <ng-container *ngIf="isDeptOpen(d)">
+              <tr *ngFor="let r of indByDept[d.gkey]; trackBy: trackKey" class="bg-cyan-50/40 border-t border-gray-100" [attr.data-dept-ind]="r.indicator_id">
+                <td class="px-3 py-2 pl-8">
+                  <div class="text-gray-800">{{ r.gname }} <app-formula-badge [formula]="r.result_formula"></app-formula-badge></div>
+                  <app-indicator-badges [id]="r.indicator_id"></app-indicator-badges>
+                </td>
+                <td class="px-3 py-2 text-center"><span class="text-emerald-700">{{ r.recorded_hospitals }}</span> / <span class="text-red-700">{{ r.not_recorded_hospitals }}</span></td>
+                <td class="px-3 py-2 text-center">{{ r.recorded_pairs }} / {{ r.pairs }} <span [ngClass]="pctClass(r.recording_pct)">({{ r.recording_pct ?? '-' }})</span></td>
+                <td class="px-3 py-2 text-center text-cyan-700">{{ r.recorded_cells }}</td>
+                <td class="px-3 py-2 text-center"><span class="text-amber-700">{{ r.pending_cells }}</span> / <span class="text-emerald-700">{{ r.approved_cells }}</span> / <span class="text-red-700">{{ r.returned_cells }}</span></td>
+                <td *ngIf="dateMode" class="px-3 py-2 text-center"><span class="text-emerald-700">{{ r.approved_events }}</span> / <span class="text-red-700">{{ r.rejected_events }}</span> / <span class="text-amber-700">{{ r.unlocked_events }}</span></td>
+                <td class="px-3 py-2 text-xs"><span class="font-bold">{{ r.recorder_count }} คน</span><div class="text-gray-500"><span *ngFor="let u of r.recorders; let last = last">{{ u.name }} ({{ u.cells }}){{ last ? '' : ', ' }}</span></div></td>
+                <td class="px-3 py-2 text-xs whitespace-nowrap">{{ thaiDateTime(r.last_recorded_at) }}</td>
+              </tr>
+            </ng-container>
+          </ng-container>
+          <tr *ngIf="!deptRows.length"><td [attr.colspan]="dateMode ? 8 : 7" class="px-3 py-6 text-center text-gray-400">ไม่มีข้อมูล</td></tr>
+        </tbody>
+
+        <!-- รายตัวชี้วัด -->
+        <tbody *ngIf="view === 'indicator'">
+          <ng-container *ngFor="let r of indRows; trackBy: trackKey">
+            <tr class="border-t border-gray-100 hover:bg-gray-50" [attr.data-ind]="r.indicator_id">
+              <td class="px-3 py-2">
+                <div class="text-gray-800 font-medium">{{ r.gname }} <app-formula-badge [formula]="r.result_formula"></app-formula-badge></div>
+                <app-indicator-badges [id]="r.indicator_id"></app-indicator-badges>
+                <div class="text-[11px] text-gray-400">{{ r.dept_name || 'ไม่ระบุกลุ่มงาน' }}<span *ngIf="r.main_indicator_name"> · {{ r.main_indicator_name }}</span></div>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <button type="button" (click)="toggleHospitals(r)" data-act="hospitals" class="hover:underline" title="ดูรายหน่วยบริการ">
+                  <span class="text-emerald-700 font-bold">{{ r.recorded_hospitals }}</span> / <span class="text-red-700 font-bold">{{ r.not_recorded_hospitals }}</span>
+                  <i class="fas ml-1 text-[10px] text-cyan-600" [ngClass]="hosFor === r.indicator_id ? 'fa-chevron-up' : 'fa-list'"></i>
+                </button>
+              </td>
+              <td class="px-3 py-2 text-center">{{ r.recorded_pairs }} / {{ r.pairs }} <span class="font-bold" [ngClass]="pctClass(r.recording_pct)">({{ r.recording_pct ?? '-' }})</span></td>
+              <td class="px-3 py-2 text-center font-bold text-cyan-700">{{ r.recorded_cells }}</td>
+              <td class="px-3 py-2 text-center"><span class="text-amber-700">{{ r.pending_cells }}</span> / <span class="text-emerald-700">{{ r.approved_cells }}</span> / <span class="text-red-700">{{ r.returned_cells }}</span></td>
+              <td *ngIf="dateMode" class="px-3 py-2 text-center"><span class="text-emerald-700">{{ r.approved_events }}</span> / <span class="text-red-700">{{ r.rejected_events }}</span> / <span class="text-amber-700">{{ r.unlocked_events }}</span></td>
+              <td class="px-3 py-2 text-xs"><span class="font-bold">{{ r.recorder_count }} คน</span><div class="text-gray-500"><span *ngFor="let u of r.recorders; let last = last">{{ u.name }} ({{ u.cells }}){{ last ? '' : ', ' }}</span></div></td>
+              <td class="px-3 py-2 text-xs whitespace-nowrap">{{ thaiDateTime(r.last_recorded_at) }}</td>
+            </tr>
+            <tr *ngIf="hosFor === r.indicator_id" class="bg-gray-50">
+              <td [attr.colspan]="dateMode ? 8 : 7" class="px-3 py-3">
+                <div *ngIf="hosLoading" class="text-xs text-cyan-700"><i class="fas fa-spinner fa-spin mr-1"></i>กำลังโหลดรายหน่วยบริการ...</div>
+                <table *ngIf="!hosLoading" class="w-full text-xs bg-white rounded-xl border border-gray-200" id="rec-hos-table">
+                  <thead class="bg-gray-100 text-gray-600">
+                    <tr>
+                      <th class="px-2 py-1.5 text-left">หน่วยบริการ</th>
+                      <th class="px-2 py-1.5 text-left">อำเภอ</th>
+                      <th class="px-2 py-1.5 text-center">สถานะ</th>
+                      <th class="px-2 py-1.5 text-left">เดือนที่บันทึก</th>
+                      <th class="px-2 py-1.5 text-center">รอตรวจ / อนุมัติ / ส่งกลับ</th>
+                      <th class="px-2 py-1.5 text-left">ผู้บันทึก</th>
+                      <th class="px-2 py-1.5 text-left">บันทึกล่าสุด</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let h of hosRows; trackBy: trackHos" class="border-t border-gray-100" [attr.data-hos]="h.hospcode">
+                      <td class="px-2 py-1.5">{{ h.hosname }} <span class="text-gray-400">({{ h.hospcode }})</span> <app-zone-badge [hospcode]="h.hospcode"></app-zone-badge></td>
+                      <td class="px-2 py-1.5">{{ h.distname }}</td>
+                      <td class="px-2 py-1.5 text-center">
+                        <span *ngIf="h.recorded" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold" data-badge="recorded">บันทึกแล้ว</span>
+                        <span *ngIf="!h.recorded" class="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-bold" data-badge="not-recorded">ยังไม่บันทึก</span>
+                      </td>
+                      <td class="px-2 py-1.5">{{ h.months.join(', ') || '-' }}</td>
+                      <td class="px-2 py-1.5 text-center"><span class="text-amber-700">{{ h.pending_cells }}</span> / <span class="text-emerald-700">{{ h.approved_cells }}</span> / <span class="text-red-700">{{ h.returned_cells }}</span></td>
+                      <td class="px-2 py-1.5"><span *ngFor="let u of h.recorders; let last = last">{{ u.name }} ({{ u.cells }}){{ last ? '' : ', ' }}</span><span *ngIf="!h.recorders.length">-</span></td>
+                      <td class="px-2 py-1.5 whitespace-nowrap">{{ thaiDateTime(h.last_recorded_at) }}</td>
+                    </tr>
+                    <tr *ngIf="!hosRows.length"><td colspan="7" class="px-2 py-3 text-center text-gray-400">ไม่มีหน่วยบริการตามตัวกรอง</td></tr>
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!indRows.length"><td [attr.colspan]="dateMode ? 8 : 7" class="px-3 py-6 text-center text-gray-400">ไม่มีข้อมูล</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</div>

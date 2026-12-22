@@ -21,6 +21,7 @@ const { explainForecast } = require('../services/ai-forecast');
 const { chartScopeClauses } = require('../services/report-scope');
 const { summarizeDeptKpi } = require('../services/report-dept-kpi');
 const { loadDeptRoster } = require('../services/dept-roster');
+const { loadRecordingSummary, loadRecordingSummaryHospitals } = require('../services/recording-summary');
 const { reportPairsSql, SUM_TARGET, SUM_ACTUAL, RATIO_PCT, RECORDED } = require('../services/report-pairs');
 
 // GET /kpi-summary — ดึงข้อมูลจาก summary table (เร็วมาก ไม่ต้อง JOIN)
@@ -187,6 +188,27 @@ apiRouter.get('/report/by-dept-kpi', authenticateToken, async (req, res) => {
         if (error.status) return res.status(error.status).json({ success: false, message: error.message });
         console.error('Report by-dept-kpi error:', error);
         res.status(500).json({ success: false, message: 'ไม่สามารถดึงข้อมูลสรุปตัวชี้วัดของกลุ่มงานได้' });
+    }
+});
+// รายงานสรุปการบันทึกผลงานตัวชี้วัด (22 ธ.ค. 2569) — services/recording-summary.js | ขอบเขตตามผู้เรียก, ช่วง period = year | perf_month | rec_month | rec_date
+apiRouter.get('/report/recording-summary', authenticateToken, async (req, res) => {
+    try {
+        const out = await loadRecordingSummary(req.user, req.query);
+        if (out.error) return res.status(400).json({ success: false, message: out.error });
+        res.json({ success: true, ...out });
+    } catch (error) {
+        console.error('Report recording-summary error:', error);
+        res.status(500).json({ success: false, message: 'ไม่สามารถดึงข้อมูลสรุปการบันทึกผลงานได้' });
+    }
+});
+apiRouter.get('/report/recording-summary/hospitals', authenticateToken, async (req, res) => {
+    try {
+        const out = await loadRecordingSummaryHospitals(req.user, req.query);
+        if (out.error) return res.status(400).json({ success: false, message: out.error });
+        res.json({ success: true, ...out });
+    } catch (error) {
+        console.error('Report recording-summary hospitals error:', error);
+        res.status(500).json({ success: false, message: 'ไม่สามารถดึงรายชื่อหน่วยบริการได้' });
     }
 });
 apiRouter.get('/report/by-indicator', authenticateToken, async (req, res) => {

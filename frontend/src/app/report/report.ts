@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../services/auth';
@@ -16,11 +16,13 @@ import { ITYPES } from '../shared/indicator-types';
 import { withTableProcess, IndicatorMetaService, IndicatorBadgesComponent } from '../shared/indicator-badges';
 import { AiSummaryPanelComponent } from '../shared/ai-summary-panel';
 import { deptIndicatorNote, deptEmptyReason } from '../shared/dept-note';
+import { RecordingSummaryViewComponent } from './recording-summary-view';
 
 /** ชื่อแถบรายงานสรุปผลสำหรับหัวข้อแผง AI */
 export const REPORT_TAB_LABELS: Record<string, string> = {
   'by-indicator': 'รายตัวชี้วัด', 'by-hospital': 'รายหน่วยบริการ', 'by-district': 'รายอำเภอ', 'by-year': 'รายปีงบประมาณ',
   'by-dept-kpi': 'กลุ่มงานและสถานะการบันทึก',
+  'recording-summary': 'สรุปการบันทึกผลงาน',
 };
 
 /** มุมมองของแถบกลุ่มงานและสถานะการบันทึก (29 พ.ย. 2569 — รวมแถบสรุปตัวชี้วัดของกลุ่มงาน + สรุปรายกลุ่มงาน + สถานะการบันทึก) */
@@ -171,7 +173,7 @@ export function filterReportRows(rows: any[], key: string, q: string): any[] {
 @Component({
   selector: 'app-report',
   standalone: true,
-  imports: [IndicatorBadgesComponent, CommonModule, RouterModule, NgApexchartsModule, FormsModule, SkeletonTableComponent, CriteriaTextPipe, FormulaBadgeComponent, ZoneBadgeComponent, AiSummaryPanelComponent],
+  imports: [IndicatorBadgesComponent, CommonModule, RouterModule, NgApexchartsModule, FormsModule, SkeletonTableComponent, CriteriaTextPipe, FormulaBadgeComponent, ZoneBadgeComponent, AiSummaryPanelComponent, RecordingSummaryViewComponent],
   templateUrl: './report.html',
   styleUrl: './report.css'
 })
@@ -186,6 +188,10 @@ export class ReportComponent implements OnInit {
 
   // Report Tab
   activeTab: string = 'by-indicator';
+
+  /** แถบสรุปการบันทึกผลงาน (22 ธ.ค. 2569) — คอมโพเนนต์แยก โหลดข้อมูลเองเมื่อ recParams เปลี่ยน (ตั้งใน loadReport เท่านั้น) */
+  @ViewChild('recSummary') recSummary?: RecordingSummaryViewComponent;
+  recParams: any = {};
 
   // Filters
   selectedYear: string = '';
@@ -453,6 +459,13 @@ export class ReportComponent implements OnInit {
   }
 
   loadReport() {
+    if (this.activeTab === 'recording-summary') {
+      this.isLoading = false;
+      this.indicatorMeta.setYear(this.selectedYear);
+      this.recParams = this.currentParams();
+      this.cdr.detectChanges();
+      return;
+    }
     this.isLoading = true;
     const params = this.currentParams();
     this.indicatorMeta.setYear((params as any).year_bh);   // ป้ายคุณสมบัติตัวชี้วัด = ค่าของปีงบที่แสดง (ตัวชี้วัดรายปีงบ 30 พ.ย. 2569)
@@ -652,6 +665,7 @@ export class ReportComponent implements OnInit {
   }
 
   exportExcel() {
+    if (this.activeTab === 'recording-summary') { this.recSummary?.exportExcel(); return; }
     import('xlsx').then(XLSX => {
       const tabNames: any = {
         'by-indicator': 'รายข้อตัวชี้วัด',

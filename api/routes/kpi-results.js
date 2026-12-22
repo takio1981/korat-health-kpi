@@ -19,6 +19,7 @@ const { getUserAuditInfo, logKpiSaveAudit } = require('../services/kpi-audit');
 const { indicatorAllowsHostype, indicatorTypeSetting, resolveIndicatorHostypes } = require('../services/indicator-scope');
 const { scanDataQuality } = require('../services/data-quality');
 const { loadValueFormats, valueFormatError } = require('../services/value-format');
+const { stampSelectSql, carryStamps, recordedPair, dbNow } = require('../services/result-stamps');
 
 apiRouter.get('/kpi-results', authenticateToken, async (req, res) => {
     try {
@@ -647,7 +648,7 @@ async function loadExistingResultRows(conn, keys) {
     for (let i = 0; i < keys.length; i += 300) {
         const chunk = keys.slice(i, i + 300).map(k => { const [ind, y, ...h] = k.split('_'); return { ind: Number(ind), y, h: h.join('_') }; });
         const [rows] = await conn.query(
-            'SELECT indicator_id, year_bh, hospcode, month_bh, actual_value, target_value, status, is_locked FROM kpi_results WHERE indicator_id IN (?) AND year_bh IN (?) AND hospcode IN (?)',
+            'SELECT indicator_id, year_bh, hospcode, month_bh, actual_value, target_value, status, is_locked, ' + stampSelectSql() + ' FROM kpi_results WHERE indicator_id IN (?) AND year_bh IN (?) AND hospcode IN (?)',
             [[...new Set(chunk.map(c => c.ind))], [...new Set(chunk.map(c => c.y))], [...new Set(chunk.map(c => c.h))]]
         );
         for (const r of rows) {
@@ -857,18 +858,19 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
 
             // INSERT เฉพาะคู่ใหม่ ครบ 12 เดือน (บันทึก 0 ได้) — แบ่งชุดกันคำสั่งยาวเกิน
             const insertRows = [];
+            const insNow = await dbNow(connection);
             for (const row of newUpdates) {
                 const rawTarget = row.target_value;
                 const targetValue = (rawTarget !== undefined && rawTarget !== null && rawTarget !== '') ? String(rawTarget).trim() : '';
                 for (const m of months) {
                     const rawActual = row[m.col];
                     const actualValue = (rawActual !== undefined && rawActual !== null && rawActual !== '') ? String(rawActual).trim() : '';
-                    insertRows.push([row.indicator_id, row.year_bh, m.val, actualValue, targetValue, user.userId, 'Pending', row._hc, 0]);
+                    insertRows.push([row.indicator_id, row.year_bh, m.val, actualValue, targetValue, user.userId, 'Pending', row._hc, 0, ...recordedPair(actualValue, user.userId, insNow)]);
                 }
             }
             for (let i = 0; i < insertRows.length; i += 2400) {
                 await connection.query(
-                    'INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked) VALUES ?',
+                    'INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked, recorded_at, recorded_by) VALUES ?',
                     [insertRows.slice(i, i + 2400)]
                 );
             }
@@ -894,7 +896,13 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
 
         // โหลดแถวเดิมของทุกคู่ในคำขอครั้งเดียว (22 พ.ย. 2569 — เดิม query ทีละคู่ 2–4 รอบ ช้าเมื่อนำเข้า Excel หลายร้อยแถว)
         const rowKeyOf = (row) => `${row.indicator_id}_${row.year_bh}_${(ROLE_ADMIN_ALL.includes(user.role) && row.hospcode) ? row.hospcode : hospcodeToSave}`;
+        // เวลา + ผู้ทำรายการรายช่อง (22 ธ.ค. 2569 — services/result-stamps.js): การบันทึกลบ-เขียนใหม่ทุกเดือนของคู่
+        // → ส่งต่อเวลาบันทึก (เฉพาะเดือนที่ผลงานเท่าเดิม) และเวลาอนุมัติ/ส่งกลับ/ปลดล็อคจากแถวเดิมเสมอ
+        let nowStamp = null;
+        const stampsOf = (key, monthVal, actualValue) => carryStamps(
+            (existingByKey.get(key) || []).find(o => Number(o.month_bh) === Number(monthVal)) || null, actualValue, user.userId, nowStamp);
         const existingByKey = await loadExistingResultRows(connection, uniqueKeys);
+        nowStamp = await dbNow(connection);
         const isLockedRow = (r) => Number(r.is_locked) === 1;
 
         // setup_overwrite (เขียนทับทั้งคู่): มีเดือนที่ล็อค = แก้ไม่ได้ทั้งคู่ (super_admin ข้ามได้)
@@ -970,14 +978,16 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
                     const actualValue = (rawActual !== undefined && rawActual !== null && rawActual !== '') ? String(rawActual).trim() : '';
                     const rawTarget = row.target_value;
                     const targetValue = (rawTarget !== undefined && rawTarget !== null && rawTarget !== '') ? String(rawTarget).trim() : '';
-                    insertValues.push('(?, ?, ?, ?, ?, ?, ?, ?, 0)');
-                    insertParams.push(indicator_id, year_bh, m.val, actualValue, targetValue, user.userId, 'Pending', rowHospcode);
+                    insertValues.push('(?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)');
+                    insertParams.push(indicator_id, year_bh, m.val, actualValue, targetValue, user.userId, 'Pending', rowHospcode,
+                        ...stampsOf(`${indicator_id}_${year_bh}_${rowHospcode}`, m.val, actualValue));
                 }
             }
 
             if (insertValues.length > 0) {
                 await connection.query(
-                    `INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked)
+                    `INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked,
+                     recorded_at, recorded_by, approved_at, approved_by, rejected_at, rejected_by, unlocked_at, unlocked_by)
                      VALUES ${insertValues.join(', ')}`,
                     insertParams
                 );
@@ -1138,15 +1148,16 @@ apiRouter.post('/update-kpi', authenticateToken, async (req, res) => {
                 if (tv.length > 100) throw Object.assign(new Error('เป้าหมายยาวเกิน 100 ตัวอักษร'), { status: 400 });
 
                 if ((actualValue && actualValue !== '0') || anyTarget) {
-                    insertValues.push('(?, ?, ?, ?, ?, ?, ?, ?, 0)');
-                    insertParams.push(indicator_id, year_bh, m.val, actualValue, tv, user.userId, rowStatus, rowHospcode);
+                    insertValues.push('(?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)');
+                    insertParams.push(indicator_id, year_bh, m.val, actualValue, tv, user.userId, rowStatus, rowHospcode, ...stampsOf(rowKeyOf(row), m.val, actualValue));
                 }
             }
         }
 
         if (insertValues.length > 0) {
             await connection.query(
-                `INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked)
+                `INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked,
+                     recorded_at, recorded_by, approved_at, approved_by, rejected_at, rejected_by, unlocked_at, unlocked_by)
                  VALUES ${insertValues.join(', ')}`,
                 insertParams
             );

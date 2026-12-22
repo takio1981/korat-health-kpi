@@ -1204,6 +1204,35 @@ const migrationsReady = (async () => {
             if (filled.registered || filled.approved) console.log(`✅ เติมวันที่ผู้ใช้จากหลักฐานเดิม: ลงทะเบียน ${filled.registered} / อนุมัติ ${filled.approved}`);
         } catch (e) { console.error('[migration] users registered_at/approved_at:', e.message); }
 
+        // เวลา + ผู้ทำรายการรายช่องผลงาน (22 ธ.ค. 2569 — services/result-stamps.js): บันทึก/อนุมัติ/ส่งกลับ/ปลดล็อค
+        // ใน 3 ตารางผลงาน (created_at เดิมเปลี่ยนเองทุกครั้งที่แถวถูกแก้ จึงใช้เป็นเวลาบันทึกไม่ได้)
+        try {
+            const stampDefs = [
+                ['recorded_at', 'DATETIME NULL COMMENT "บันทึกผลงานครั้งล่าสุดที่ค่าเปลี่ยน"'], ['recorded_by', 'INT NULL'],
+                ['approved_at', 'DATETIME NULL COMMENT "อนุมัติครั้งล่าสุด"'], ['approved_by', 'INT NULL'],
+                ['rejected_at', 'DATETIME NULL COMMENT "ส่งกลับแก้ไขครั้งล่าสุด"'], ['rejected_by', 'INT NULL'],
+                ['unlocked_at', 'DATETIME NULL COMMENT "ปลดล็อคครั้งล่าสุด"'], ['unlocked_by', 'INT NULL'],
+            ];
+            for (const t of ['kpi_results', 'kpi_sub_results', 'kpi_activity_results']) {
+                const [cols] = await db.query(`SHOW COLUMNS FROM ${t}`);
+                const have = new Set(cols.map(c => c.Field));
+                const adds = stampDefs.filter(([c]) => !have.has(c));
+                // created_at = created_at: คอลัมน์นี้ ON UPDATE CURRENT_TIMESTAMP — ALTER ไม่แตะค่าแถวเดิมอยู่แล้ว
+                if (adds.length) await db.query(`ALTER TABLE ${t} ${adds.map(([c, d]) => `ADD COLUMN ${c} ${d}`).join(', ')}`);
+            }
+            try { await db.query('CREATE INDEX idx_kpi_results_year_recorded ON kpi_results (year_bh, recorded_at)'); } catch (e) {}
+            // ผลงานเดิม: คัดลอกจาก created_at + user_id ครั้งเดียว — เฉพาะ production (dev server ใช้ฐานจริงและรีสตาร์ตเองเมื่อแก้โค้ด)
+            if (process.env.NODE_ENV === 'production') {
+                const [[flag]] = await db.query("SELECT setting_value FROM system_settings WHERE setting_key = 'result_stamps_backfilled'");
+                if (!flag) {
+                    const filled = await require('../services/result-stamps').backfillRecordStamps(db);
+                    await db.query("INSERT INTO system_settings (setting_key, setting_value) VALUES ('result_stamps_backfilled', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+                        [JSON.stringify({ at: new Date().toISOString(), ...filled })]);
+                    console.log('✅ ตั้งเวลาบันทึกของผลงานเดิม:', JSON.stringify(filled));
+                }
+            }
+        } catch (e) { console.error('[migration] result stamps:', e.message); }
+
         // ตัวชี้วัดรายปีงบ (30 พ.ย. 2569) — ต้องอยู่ท้ายบล็อก: VIEW kpi_indicators_fy สร้างจากคอลัมน์ kpi_indicators ที่ migration ข้างบนเพิ่มแล้ว
         try {
             const fyMod = require('../services/indicator-fy');

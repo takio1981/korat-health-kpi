@@ -4,6 +4,7 @@
 const db = require('../db');
 const kpiRollup = require('../kpi-rollup');
 const vfm = require('../kpi-value-format');
+const { eventSetSql } = require('./result-stamps');
 
 // ========== ตัวชี้วัดหลายระดับแบบต้นไม้ (19 ต.ค. 2569) ==========
 // ข้อย่อยมีข้อแม่เป็นข้อย่อยได้ (kpi_sub_indicators.parent_sub_id) — ทุกข้อเก็บ indicator_id ของตัวชี้วัดหลักเสมอ จึงใช้ JOIN เดิม
@@ -235,6 +236,7 @@ async function loadSubExportMonthMap(conn, indicatorId, yearBh, { allLevels = fa
  * ส่งต่อสถานะ/ล็อคจากตัวชี้วัดหลักไปข้อย่อย + กิจกรรม
  * opts (อนุมัติรายเดือน — 22 พ.ย. 2569): months = เฉพาะเลขเดือนเหล่านี้, onlyStatus = เฉพาะแถวที่สถานะในรายการ,
  * unlockedOnly = เฉพาะแถวที่ยังไม่ล็อค — ไม่ส่ง opts = ทั้งปี (พฤติกรรมเดิม)
+ * stamp (22 ธ.ค. 2569) = { kind: 'approved'|'rejected'|'unlocked', by: userId } → ตั้งเวลา/ผู้ทำรายการ (services/result-stamps.js)
  */
 async function cascadeSubResultsStatus(dbOrConn, indicator_id, year_bh, hospcode, status, is_locked, opts = {}) {
     const extra = (alias, params) => {
@@ -244,11 +246,14 @@ async function cascadeSubResultsStatus(dbOrConn, indicator_id, year_bh, hospcode
         if (opts.unlockedOnly) w += ` AND (${alias}.is_locked IS NULL OR ${alias}.is_locked <> 1)`;
         return w;
     };
+    // เวลา/ผู้ทำรายการ: วางก่อน is_locked — ปลดล็อคตั้งเฉพาะแถวที่ล็อคอยู่จริง
+    const stampFirst = (alias) => (opts.stamp ? eventSetSql(opts.stamp.kind, alias, opts.stamp.kind === 'unlocked') + ', ' : '');
+    const stampParams = opts.stamp ? [opts.stamp.by] : [];
     let sql = `UPDATE kpi_sub_results sr
                JOIN kpi_sub_indicators si ON sr.sub_indicator_id = si.id
-               SET sr.status = ?, sr.is_locked = ?
+               SET ${stampFirst('sr')}sr.status = ?, sr.is_locked = ?
                WHERE si.indicator_id = ? AND sr.year_bh = ?`;
-    const params = [status, is_locked, indicator_id, year_bh];
+    const params = [...stampParams, status, is_locked, indicator_id, year_bh];
     if (hospcode) { sql += ' AND sr.hospcode = ?'; params.push(hospcode); }
     sql += extra('sr', params);
     await dbOrConn.query(sql, params);
@@ -256,9 +261,9 @@ async function cascadeSubResultsStatus(dbOrConn, indicator_id, year_bh, hospcode
     let asql = `UPDATE kpi_activity_results ar
                JOIN kpi_sub_activities a ON ar.activity_id = a.id
                JOIN kpi_sub_indicators si ON a.sub_indicator_id = si.id
-               SET ar.status = ?, ar.is_locked = ?
+               SET ${stampFirst('ar')}ar.status = ?, ar.is_locked = ?
                WHERE si.indicator_id = ? AND ar.year_bh = ?`;
-    const aparams = [status, is_locked, indicator_id, year_bh];
+    const aparams = [...stampParams, status, is_locked, indicator_id, year_bh];
     if (hospcode) { asql += ' AND ar.hospcode = ?'; aparams.push(hospcode); }
     asql += extra('ar', aparams);
     await dbOrConn.query(asql, aparams);

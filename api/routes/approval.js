@@ -11,6 +11,7 @@ const { getPermsForUser, invalidateUserPermCache, requireAction, indicatorsOutsi
     ROLE_SCOPE_OWN_DEPT, ROLE_SCOPE_HOSPCODE, ROLE_SCOPE_DISTRICT, getDistrictId, deptIdsOf } = require('../core/access');
 const { currentFiscalYear } = require('../core/fiscal-year');
 const { loadDataEntryLock } = require('../services/data-entry-lock');
+const { eventSetSql } = require('../services/result-stamps');
 const { scheduleSummaryRefresh } = require('../services/summary');
 const { reviewItemWhere, reviewStatusConflicts, FISCAL_ORD_SQL, MONTH_TH, monthNum, fiscalOrd, monthsThrough } = require('../services/review-status');
 
@@ -52,14 +53,14 @@ apiRouter.post('/approve-kpi', authenticateToken, isAdmin, async (req, res) => {
             if (!through) through = await latestResultOrd(connection, item, cascadeHospcode, whereClause, params);
             if (!through) { skipped++; continue; }
             const [upd] = await connection.query(
-                `UPDATE kpi_results SET status = 'Approved', is_locked = 1 WHERE ${whereClause} AND status IN ('Pending', 'Resubmit') AND ${FISCAL_ORD_SQL()} <= ?`,
-                [...params, through]
+                `UPDATE kpi_results SET status = 'Approved', is_locked = 1, ${eventSetSql('approved')} WHERE ${whereClause} AND status IN ('Pending', 'Resubmit') AND ${FISCAL_ORD_SQL()} <= ?`,
+                [user.userId, ...params, through]
             );
             if (!upd.affectedRows) { skipped++; continue; }
             monthsApproved += upd.affectedRows;
             changed.push({ ...item, _through: through });
             // Cascade ไปตัวชี้วัดย่อย (ถ้ามี) — เฉพาะเดือนเดียวกัน (hospcode เดียวกับที่ใช้ตัดสินใน whereClause ด้านบน)
-            await cascadeSubResultsStatus(connection, item.indicator_id, item.year_bh, cascadeHospcode, 'Approved', 1, { months: monthsThrough(through), unlockedOnly: true });
+            await cascadeSubResultsStatus(connection, item.indicator_id, item.year_bh, cascadeHospcode, 'Approved', 1, { months: monthsThrough(through), unlockedOnly: true, stamp: { kind: 'approved', by: user.userId } });
         }
 
         // Create notifications for approved items (เฉพาะที่อนุมัติจริง)
@@ -137,11 +138,11 @@ apiRouter.post('/unlock-kpi', authenticateToken, isSuperAdmin, async (req, res) 
 
     try {
         await db.query(
-            "UPDATE kpi_results SET is_locked = 0, status = 'Pending' WHERE indicator_id = ? AND year_bh = ? AND hospcode = ?" + (unlockMonths ? ' AND month_bh IN (?)' : ''),
-            unlockMonths ? [indicator_id, year_bh, hospcode, unlockMonths] : [indicator_id, year_bh, hospcode]
+            `UPDATE kpi_results SET ${eventSetSql('unlocked', '', true)}, is_locked = 0, status = 'Pending' WHERE indicator_id = ? AND year_bh = ? AND hospcode = ?` + (unlockMonths ? ' AND month_bh IN (?)' : ''),
+            unlockMonths ? [user.userId, indicator_id, year_bh, hospcode, unlockMonths] : [user.userId, indicator_id, year_bh, hospcode]
         );
         // Cascade ไปตัวชี้วัดย่อย (ถ้ามี) — เดือนเดียวกัน
-        await cascadeSubResultsStatus(db, indicator_id, year_bh, hospcode, 'Pending', 0, unlockMonths ? { months: unlockMonths } : {});
+        await cascadeSubResultsStatus(db, indicator_id, year_bh, hospcode, 'Pending', 0, { ...(unlockMonths ? { months: unlockMonths } : {}), stamp: { kind: 'unlocked', by: user.userId } });
 
         await db.query(
             'INSERT INTO system_logs (user_id, dept_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
@@ -161,17 +162,17 @@ apiRouter.post('/unlock-kpi-all', authenticateToken, isSuperAdmin, async (req, r
     if (!year_bh) return res.status(400).json({ success: false, message: 'กรุณาเลือกปีงบประมาณ' });
     try {
         const [result] = await db.query(
-            "UPDATE kpi_results SET is_locked = 0, status = 'Pending' WHERE year_bh = ? AND is_locked = 1",
-            [year_bh]
+            `UPDATE kpi_results SET is_locked = 0, status = 'Pending', ${eventSetSql('unlocked')} WHERE year_bh = ? AND is_locked = 1`,
+            [req.user.userId, year_bh]
         );
         // Cascade ไปตัวชี้วัดย่อยทั้งหมดที่ล็อคอยู่ในปีนี้ (ไม่กรอง indicator — unlock ทั้งปี)
         await db.query(
-            "UPDATE kpi_sub_results SET is_locked = 0, status = 'Pending' WHERE year_bh = ? AND is_locked = 1",
-            [year_bh]
+            `UPDATE kpi_sub_results SET is_locked = 0, status = 'Pending', ${eventSetSql('unlocked')} WHERE year_bh = ? AND is_locked = 1`,
+            [req.user.userId, year_bh]
         );
         await db.query(
-            "UPDATE kpi_activity_results SET is_locked = 0, status = 'Pending' WHERE year_bh = ? AND is_locked = 1",
-            [year_bh]
+            `UPDATE kpi_activity_results SET is_locked = 0, status = 'Pending', ${eventSetSql('unlocked')} WHERE year_bh = ? AND is_locked = 1`,
+            [req.user.userId, year_bh]
         );
         await db.query(
             'INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?,?,?,?,?)',
@@ -381,11 +382,11 @@ apiRouter.post('/appeal-approve', authenticateToken, isAdmin, async (req, res) =
         // ปลดล็อคและเปลี่ยนสถานะเป็น Pending
         // เฉพาะเดือนที่อยู่ระหว่างอุทธรณ์ (อนุมัติรายเดือน — 22 พ.ย. 2569)
         await db.query(
-            "UPDATE kpi_results SET status = 'Pending', is_locked = 0 WHERE indicator_id = ? AND year_bh = ? AND hospcode = ? AND status = 'Appeal'",
-            [indicator_id, year_bh, hospcode]
+            `UPDATE kpi_results SET status = 'Pending', is_locked = 0, ${eventSetSql('unlocked')} WHERE indicator_id = ? AND year_bh = ? AND hospcode = ? AND status = 'Appeal'`,
+            [user.userId, indicator_id, year_bh, hospcode]
         );
         // Cascade ไปตัวชี้วัดย่อย
-        await cascadeSubResultsStatus(db, indicator_id, year_bh, hospcode, 'Pending', 0, { onlyStatus: ['Appeal'] });
+        await cascadeSubResultsStatus(db, indicator_id, year_bh, hospcode, 'Pending', 0, { onlyStatus: ['Appeal'], stamp: { kind: 'unlocked', by: user.userId } });
 
         // บันทึก comment
         await db.query(

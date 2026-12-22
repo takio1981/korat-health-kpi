@@ -1373,6 +1373,15 @@ setMaintenanceMode(enabled: boolean, message: string): Observable<any> {
     return this.http.get(`${this.apiUrl}/report/by-dept-kpi${queryStr ? '?' + queryStr : ''}`, { headers: new HttpHeaders({ 'Authorization': `Bearer ${localStorage.getItem('kpi_token')}` }) });
   }
 
+  /** รายงานสรุปการบันทึกผลงาน (22 ธ.ค. 2569) — period = year | perf_month | rec_month | rec_date */
+  getRecordingSummary(params: any = {}): Observable<any> {
+    return this.apiGet('/report/recording-summary', params);
+  }
+
+  getRecordingSummaryHospitals(params: any = {}): Observable<any> {
+    return this.apiGet('/report/recording-summary/hospitals', params);
+  }
+
   getReportByDeptSummary(params: any = {}): Observable<any> {
     const token = localStorage.getItem('kpi_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });

@@ -163,7 +163,7 @@ apiRouter.post('/work-center/unlock-future-months', authenticateToken, requireSu
         return res.status(400).json({ success: false, code: 'CONFIRM_REQUIRED', message: `กรุณาพิมพ์ปีงบ ${per.year} เพื่อยืนยัน` });
     }
     try {
-        const out = await unlockFutureMonths(per.year);
+        const out = await unlockFutureMonths(per.year, req.user.userId);
         await db.query('INSERT INTO system_logs (user_id, action_type, table_name, new_value, ip_address) VALUES (?, ?, ?, ?, ?)',
             [req.user.userId, 'UNLOCK_FUTURE_MONTHS', 'kpi_results', JSON.stringify({ year_bh: per.year, pairs: out.pairs, months: out.months, hospitals: out.hospitals }), req.ip]).catch(() => {});
         if (out.indicator_years.length) scheduleSummaryRefresh(out.indicator_years);

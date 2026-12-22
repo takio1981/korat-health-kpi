@@ -10,6 +10,7 @@ const { authenticateToken, isSuperAdmin } = require('../core/auth');
 const { getUserAuditInfo, logKpiSaveAudit } = require('../services/kpi-audit');
 const { isValidIdentifier } = require('../core/sql');
 const { scheduleSummaryRefresh } = require('../services/summary');
+const { STAMP_COLS, stampSelectSql, carryStamps, dbNow } = require('../services/result-stamps');
 
 // ============================================================
 // === Form Builder APIs (สร้างแบบฟอร์มบันทึกข้อมูล KPI) ===
@@ -455,14 +456,20 @@ apiRouter.post('/dynamic-data/:table_name', authenticateToken, async (req, res) 
                         [indicatorId, yearBh, hospcode]
                     );
                     const targetValue = tRows[0]?.tv != null ? String(tRows[0].tv) : '';
+                    // เวลา/ผู้ทำรายการของแถวเดิม (22 ธ.ค. 2569 — services/result-stamps.js) ส่งต่อให้แถวใหม่
+                    const [[oldRow]] = await connection.query(
+                        'SELECT actual_value, ' + stampSelectSql() + ' FROM kpi_results WHERE indicator_id=? AND year_bh=? AND month_bh=? AND hospcode=? LIMIT 1',
+                        [indicatorId, yearBh, monthBh, hospcode]
+                    );
                     // DELETE แถวเดิมของ month นั้น แล้ว INSERT ใหม่
                     await connection.query(
                         'DELETE FROM kpi_results WHERE indicator_id=? AND year_bh=? AND month_bh=? AND hospcode=?',
                         [indicatorId, yearBh, monthBh, hospcode]
                     );
                     await connection.query(
-                        'INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
-                        [indicatorId, yearBh, monthBh, actualValue, targetValue, req.user.userId, 'Pending', hospcode]
+                        'INSERT INTO kpi_results (indicator_id, year_bh, month_bh, actual_value, target_value, user_id, status, hospcode, is_locked, ' + STAMP_COLS.join(', ') + ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [indicatorId, yearBh, monthBh, actualValue, targetValue, req.user.userId, 'Pending', hospcode,
+                         ...carryStamps(oldRow || null, actualValue, req.user.userId, await dbNow(connection))]
                     );
                 }
             }
