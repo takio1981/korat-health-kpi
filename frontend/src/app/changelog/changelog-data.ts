@@ -5,6 +5,13 @@ export interface ChangelogEntry { version: string; date: string; changes: Change
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2569.12.24',
+    date: '24 ธันวาคม 2569',
+    changes: [
+      { type: 'improve', text: 'หน้าเข้าสู่ระบบ — นำลิงก์ "กลับหน้าหลัก" มุมซ้ายบนออก' },
+    ],
+  },
+  {
     version: '2569.12.22',
     date: '22 ธันวาคม 2569',
     changes: [

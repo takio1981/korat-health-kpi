@@ -3250,3 +3250,7 @@ Build + redeploy ทั้ง backend และ frontend Docker container เร
 - **แก้:** `api/services/result-stamps.js` + migration, ทุกเส้นทางบันทึก (/update-kpi ทุกโหมด, hierarchy save, sub-results/upsert, dynamic-data), อนุมัติ/ส่งกลับ/ปลดล็อค/ปลดล็อคทั้งปี/อุทธรณ์/ปลดล็อคเดือนที่ยังไม่มีผลงาน (+ cascade ข้อย่อย/กิจกรรม)
   | `api/services/recording-summary.js` + `GET /report/recording-summary(/hospitals)` | หน้าจอ `report/recording-summary-view.ts` (แถบ "สรุปการบันทึกผลงาน")
 - **ทดสอบ:** `api/tests/recording-summary.test.js` (ใหม่ 16), API ทั้งชุด 997 ผ่าน (109 ชุด), frontend 806 ผ่าน (spec ใหม่ 7), ng build ผ่าน — ไม่ได้เขียนฐานจริง (migration เพิ่มคอลัมน์เมื่อ dev/production เริ่มทำงาน)
+
+## 24 ธ.ค. 2569 — หน้าเข้าสู่ระบบ: ปิดลิงก์ "กลับหน้าหลัก" (ผู้ใช้สั่ง)
+- นำลิงก์มุมซ้ายบน (ไป https://apikorat.moph.go.th/kpikorat/) ออกจาก `login/login.html` — หน้าลงทะเบียนยังมีลิงก์เดิม (ไม่ได้สั่ง)
+- ทดสอบ: `login.spec.ts` เพิ่ม 1 กรณี (ไม่มีลิงก์/ข้อความ) — ผ่าน 7/7

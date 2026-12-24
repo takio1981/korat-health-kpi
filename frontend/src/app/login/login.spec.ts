@@ -31,6 +31,13 @@ describe('LoginComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('ไม่มีลิงก์ "กลับหน้าหลัก" ในหน้าเข้าสู่ระบบ (24 ธ.ค. 2569 — ผู้ใช้สั่งปิด)', () => {
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('a[href*="apikorat.moph.go.th/kpikorat"]')).toBeNull();
+    expect(el.textContent || '').not.toContain('กลับหน้าหลัก');
+  });
+
   // เข้าสู่ระบบอัตโนมัติจาก KHD (9 พ.ย. 2569)
   it('มี ?khd_token= → ล้างออกจาก URL ทันที (คงพารามิเตอร์อื่น) และส่ง token ไปตรวจที่ backend', () => {
     window.history.replaceState({}, '', '/khupskpi/login?khd_token=abc.def.ghi&lang=th');
